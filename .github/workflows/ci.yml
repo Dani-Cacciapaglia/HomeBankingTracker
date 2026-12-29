@@ -41,8 +41,11 @@ jobs:
         with:
           name: apk-di-prova
           path: androidApp/build/outputs/apk/debug/androidApp-debug.apk
-      # La struttura del database va salvata nel repository a ogni nuova versione.
-      - uses: actions/upload-artifact@v4
-        with:
-          name: schema-database
-          path: androidApp/schemas
+      # Senza lo schema di ogni versione non si potrebbe aggiornare l'app conservando lo storico.
+      - name: Lo schema del database deve essere nel repository
+        run: |
+          if [ -n "$(git status --porcelain -uall androidApp/schemas)" ]; then
+            echo "::error::Schema mancante o non aggiornato: salvare nel repository i file qui sotto"
+            git status --porcelain -uall androidApp/schemas | cut -c4- | while read -r f; do echo "FILE $f"; cat "$f"; echo; echo "FINE"; done
+            exit 1
+          fi
