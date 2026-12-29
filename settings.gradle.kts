@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "HomeBankingTracker"
-include(":shared")
+include(":shared", ":androidApp")
