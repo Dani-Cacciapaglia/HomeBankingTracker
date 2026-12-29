@@ -1,0 +1,14 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+
+# Mai nel repository: chiavi di firma e dati personali
+*.jks
+*.keystore
+*.csv
+*.db
