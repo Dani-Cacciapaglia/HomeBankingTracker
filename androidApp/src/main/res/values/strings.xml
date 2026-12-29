@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Home Banking Tracker</string>
+    <string name="listener_name">Lettura dei pagamenti</string>
+    <string name="access_title">Serve l\'accesso alle notifiche</string>
+    <string name="access_body">L\'app salva solo le notifiche di Google Wallet e isybank. I dati restano sul telefono: l\'app non ha accesso a internet.</string>
+    <string name="access_button">Apri impostazioni</string>
+    <string name="hidden_title">Alcune notifiche sono nascoste</string>
+    <string name="hidden_body">Android ha oscurato il testo di %1$d notifiche, quindi mancano delle spese. Le istruzioni per autorizzare l\'app sono nel README.</string>
+    <string name="month_total">Speso questo mese</string>
+    <string name="empty">Ancora nessuna spesa. Il prossimo pagamento comparirà qui.</string>
+    <string name="unknown_merchant">Negozio sconosciuto</string>
+    <string name="doubtful">Possibile doppione, non conteggiato</string>
+    <string name="is_duplicate">È un doppione</string>
+    <string name="is_real">È una spesa</string>
+    <string name="choose_category">Scegli la categoria</string>
+    <string name="cancel">Annulla</string>
+</resources>

@@ -1,0 +1,91 @@
+package app.homebanking.tracker.data
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Update
+import androidx.room.Upsert
+import app.homebanking.tracker.core.Category
+import app.homebanking.tracker.core.SkipReason
+import app.homebanking.tracker.core.Source
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface TrackerDao {
+    /** Restituisce -1 se la notifica era già salvata. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertRaw(raw: RawNotificationEntity): Long
+
+    @Query("UPDATE raw_notifications SET expenseId = :expenseId, skipReason = :skipReason WHERE id = :id")
+    suspend fun setRawOutcome(id: Long, expenseId: String?, skipReason: SkipReason?)
+
+    @Query("SELECT DISTINCT source FROM raw_notifications WHERE expenseId = :expenseId")
+    suspend fun sourcesOf(expenseId: String): List<Source>
+
+    @Query("SELECT COUNT(*) FROM raw_notifications WHERE skipReason = :reason AND postedAtMillis >= :fromMillis")
+    fun observeSkipped(reason: SkipReason, fromMillis: Long): Flow<Int>
+
+    @Insert
+    suspend fun insertExpense(expense: ExpenseEntity)
+
+    @Update
+    suspend fun updateExpense(expense: ExpenseEntity)
+
+    @Query("SELECT * FROM expenses WHERE id = :id")
+    suspend fun expense(id: String): ExpenseEntity?
+
+    @Query(
+        """
+        SELECT * FROM expenses
+        WHERE occurredAtMillis BETWEEN :fromMillis AND :toMillis
+          AND amountCents = :amountCents AND currency = :currency AND status != 'DISCARDED'
+        """,
+    )
+    suspend fun sameAmountBetween(
+        fromMillis: Long,
+        toMillis: Long,
+        amountCents: Long,
+        currency: String,
+    ): List<ExpenseEntity>
+
+    @Query(
+        """
+        SELECT * FROM expenses
+        WHERE occurredAtMillis >= :fromMillis AND status != 'DISCARDED'
+        ORDER BY occurredAtMillis DESC
+        """,
+    )
+    fun observeExpenses(fromMillis: Long): Flow<List<ExpenseEntity>>
+
+    @Query("UPDATE expenses SET status = :status WHERE id = :id")
+    suspend fun setStatus(id: String, status: ExpenseStatus)
+
+    @Query("UPDATE expenses SET category = :category WHERE merchantKey = :merchantKey")
+    suspend fun setCategoryForMerchant(merchantKey: String, category: Category)
+
+    @Upsert
+    suspend fun saveRule(rule: CategoryRuleEntity)
+
+    @Query("SELECT * FROM category_rules")
+    suspend fun rules(): List<CategoryRuleEntity>
+}
+
+@Database(
+    entities = [RawNotificationEntity::class, ExpenseEntity::class, CategoryRuleEntity::class],
+    version = 1,
+)
+abstract class TrackerDatabase : RoomDatabase() {
+    abstract fun dao(): TrackerDao
+
+    companion object {
+        // Il file sta nello spazio privato dell'app, che Android cifra insieme al telefono.
+        // La cifratura propria del database arriverà con il backup.
+        fun open(context: Context): TrackerDatabase =
+            Room.databaseBuilder(context, TrackerDatabase::class.java, "tracker.db").build()
+    }
+}
