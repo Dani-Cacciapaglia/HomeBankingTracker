@@ -50,6 +50,16 @@ class DuplicateDetectorTest {
     @Test
     fun differentAmountOrDistantTimeIsDistinct() {
         assertEquals(Match.DISTINCT, DuplicateDetector.compare(wallet, expense(Source.BANK, cents = 1300)))
-        assertEquals(Match.DISTINCT, DuplicateDetector.compare(wallet, expense(Source.BANK, minute = 11)))
+        assertEquals(Match.DISTINCT, DuplicateDetector.compare(wallet, expense(Source.BANK, minute = 25 * 60)))
+        assertEquals(Match.DISTINCT, DuplicateDetector.compare(wallet, expense(Source.BANK, "Bar", minute = 11)))
+    }
+
+    @Test
+    fun lateNotificationsAreAskedToThePerson() {
+        assertEquals(Match.DOUBTFUL, DuplicateDetector.compare(wallet, expense(Source.BANK, minute = 11)))
+        assertEquals(
+            Match.DOUBTFUL,
+            DuplicateDetector.compare(expense(Source.BANK, key = "x"), expense(Source.BANK, minute = 60, key = "x")),
+        )
     }
 }

@@ -1,5 +1,7 @@
 package app.homebanking.tracker.ui
 
+import android.database.sqlite.SQLiteException
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
@@ -54,6 +56,7 @@ data class HomeState(
     val expenses: List<ExpenseEntity> = emptyList(),
     val summary: Summary = Summary(),
     val skipped: List<RawNotificationEntity> = emptyList(),
+    val lastReceivedMillis: Long? = null,
 ) {
     val hiddenCount: Int get() = skipped.count { it.skipReason == SkipReason.HIDDEN_BY_ANDROID }
 }
@@ -91,15 +94,24 @@ class HomeViewModel(private val repository: ExpenseRepository) : ViewModel() {
             combine(
                 repository.observeExpenses(month.startMillis(), month.plusMonths(1).startMillis()),
                 repository.observeSkipped(),
-            ) { expenses, skipped ->
-                HomeState(month, month == now, expenses, summarize(expenses), skipped)
+                repository.observeLastReceived(),
+            ) { expenses, skipped, lastReceived ->
+                HomeState(month, month == now, expenses, summarize(expenses), skipped, lastReceived)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState())
 
     /** Da chiamare quando l'app torna visibile: nel frattempo può essere cambiato il mese. */
-    fun refreshMonth() {
+    fun refresh() {
         today.value = YearMonth.now()
+        viewModelScope.launch {
+            try {
+                repository.deleteOldTexts(System.currentTimeMillis())
+            } catch (e: SQLiteException) {
+                // La pulizia si ripete alla prossima apertura: non deve impedire di usare l'app.
+                Log.e("HomeViewModel", "Pulizia non riuscita: ${e.javaClass.simpleName}")
+            }
+        }
     }
 
     fun showMonth(month: YearMonth) {

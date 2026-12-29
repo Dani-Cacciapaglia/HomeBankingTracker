@@ -37,6 +37,19 @@ interface TrackerDao {
     @Query("SELECT * FROM raw_notifications WHERE expenseId = :expenseId ORDER BY postedAtMillis")
     suspend fun rawsOf(expenseId: String): List<RawNotificationEntity>
 
+    @Query("SELECT MAX(postedAtMillis) FROM raw_notifications")
+    fun observeLastReceived(): Flow<Long?>
+
+    @Query("DELETE FROM raw_notifications WHERE postedAtMillis < :limit AND expenseId IS NULL")
+    suspend fun deleteSkippedBefore(limit: Long)
+
+    /** La riga resta, perché dice quali fonti hanno già confermato la spesa. */
+    @Query("UPDATE OR IGNORE raw_notifications SET title = '', text = '' WHERE postedAtMillis < :limit AND (title != '' OR text != '')")
+    suspend fun eraseTextsBefore(limit: Long)
+
+    @Query("DELETE FROM expenses WHERE occurredAtMillis < :limit AND status = 'DISCARDED'")
+    suspend fun deleteDiscardedBefore(limit: Long)
+
     @Query("UPDATE raw_notifications SET dismissed = 1 WHERE id = :id")
     suspend fun dismissRaw(id: Long)
 
@@ -53,7 +66,7 @@ interface TrackerDao {
         """
         SELECT * FROM expenses
         WHERE occurredAtMillis BETWEEN :fromMillis AND :toMillis
-          AND amountCents = :amountCents AND currency = :currency AND status != 'DISCARDED'
+          AND amountCents = :amountCents AND currency = :currency
         """,
     )
     suspend fun sameAmountBetween(

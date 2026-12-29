@@ -11,13 +11,46 @@ object NotificationParser {
     private fun words(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
 
     private val hidden = words("""(?:sensitive|sensibil\w*).*(?:hidden|nascost)""")
+
+    // "Conferma" conta solo a inizio frase, dov'è una richiesta: "isybank conferma il pagamento" no.
+    // "Autorizzato" non rientra: indica un pagamento riuscito.
     private val authorization = words(
-        """\botp\b|codice (?:di )?(?:sicurezza|conferma|verifica|autorizzazione)""" +
-            """|\b(?:autorizza|conferma|approva) (?:il|la|un|l['’])""",
+        """\b(?:autorizza(?:re|zione|zioni|ti)?|approva(?:re|zione)?|approve|confermare|richiest[ae]|request|in attesa|in elaborazione|pending)\b""" +
+            """|(?:^|[\n.!:]\s*)conferma\b""",
     )
-    private val declined = words("""rifiutat|negat[oa]|non autorizzat|non riuscit|declined|failed""")
+
+    // C'è un importo, ma si parla di limiti, promozioni, riepiloghi o addebiti futuri.
+    private val notYetSpent = words(
+        """\bprossim[oaie]\b|programmat|scaden|\bscade|\blimit[ei]?\b|\binvita\b|ottieni|\bvinci|\bpromo|cashback""" +
+            """|\bsconto|\bverrà|\bsarà|addebiteremo|upcoming|scheduled""" +
+            """|previst|\bdomani\b|quest[oa] (?:mese|settimana|anno)|riepilog|\bricevi\b|regal[oi]\b|\balmeno\b|\?""" +
+            """|\ba (?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\b""",
+    )
+
+    // Formule che indicano una spesa avvenuta.
+    private val spent = words(
+        """\bhai (?:speso|pagato|prelevato|acquistato)\b""" +
+            """|\b(?:pagament[oi]|acquist[oi]|addebit[oi]|addebitat[oi]|preliev[oi]|transazione)\b""" +
+            """|\bbonifico\b.*\b(?:inviato|eseguito|disposto|in uscita)\b""" +
+            """|\byou (?:spent|paid)\b|\bpayment\b|\bpurchase\b""",
+    )
+
+    private val declined = words(
+        """rifiutat|negat[oa]|non autorizzat|non riuscit|annullat|buon fine|sospes[oa]|bloccat|declined|failed|cancelled|fallit[oa]""" +
+            """|\bnon (?:\S+ ){0,2}(?:eseguit|effettuat|addebitat|inviat|completat)[oa]""",
+    )
     private val refund = words("""rimbors|storn[oia]|\brefund""")
-    private val incoming = words("""hai ricevuto|ricevuto un bonifico|bonifico ricevuto|accredit|you received""")
+    private val incoming = words(
+        """hai ricevuto|ricevuto un bonifico|(?:bonifico|pagamento) ricevuto|accredit|in entrata""" +
+            """|stipendio|ti ha inviato|you received|sent you""",
+    )
+
+    // Senza il nome del negozio serve una formula conclusa: "attiva i pagamenti fino a 50 €" non lo è.
+    // I prelievi un negozio non ce l'hanno mai.
+    private val concluded = words(
+        """\bhai (?:speso|pagato|prelevato|acquistato)\b|\bpreliev[oi]\b|\byou (?:spent|paid)\b""" +
+            """|\b(?:eseguit|effettuat|addebitat|inviat|dispost)[oa]\b""",
+    )
 
     // Titoli che descrivono l'operazione o l'app: non sono nomi di negozi.
     private val genericTitle = words(
@@ -43,32 +76,39 @@ object NotificationParser {
         val text = notification.text.trim()
         val titleIsGeneric = genericTitle.containsMatchIn(title)
 
-        // Il titolo di Wallet è il nome del negozio: cercarci parole come "storno" darebbe falsi allarmi.
-        val message = if (titleIsGeneric) "$title\n$text" else text
+        // In una ricevuta di Wallet il titolo è il nome del negozio: cercarci parole come "storno"
+        // darebbe falsi allarmi. Se invece il testo non è una ricevuta, si controlla anche il titolo.
+        val isWalletReceipt = notification.source == Source.WALLET && MoneyParser.startsWithAmount(text)
+        val titleIsMerchant = isWalletReceipt && !titleIsGeneric
+        val message = if (titleIsMerchant) text else "$title\n$text"
 
-        skipReason(message)?.let { return ParseResult.Skipped(it) }
+        if (titleIsMerchant && SecurityCode.hasSixDigits(title)) return ParseResult.Skipped(SkipReason.SECURITY_CODE)
+        skipReason(normalizeSpaces(message))?.let { return ParseResult.Skipped(it) }
 
         val amount = MoneyParser.findFirst(message)
             ?: MoneyParser.findFirst(title)
             ?: return ParseResult.Skipped(SkipReason.NO_AMOUNT)
 
+        // Un importo da solo non basta: anche una promozione o un limite di spesa ne contengono uno.
+        val merchant = merchantInText.find(text)?.groupValues?.get(1)?.trim()
+        val isBankExpense = spent.containsMatchIn(message) && (merchant != null || concluded.containsMatchIn(message))
+        val isExpense = isWalletReceipt || isBankExpense
+        if (!isExpense || notYetSpent.containsMatchIn(message)) return ParseResult.Skipped(SkipReason.TO_CHECK)
+
         return ParseResult.Success(
             Payment(
                 amount = amount,
-                merchant = merchantInText.find(text)?.groupValues?.get(1)?.trim()
+                merchant = merchant
                     ?: title.takeUnless { titleIsGeneric || MoneyParser.findFirst(it) != null },
                 cardLast4 = card.find(text)?.groupValues?.get(1),
             ),
         )
     }
 
-    /** True se il testo contiene o chiede un codice: non va nemmeno salvato sul telefono. */
-    fun isAuthorizationRequest(title: String, text: String): Boolean =
-        authorization.containsMatchIn("$title\n$text")
-
     private fun skipReason(message: String): SkipReason? = when {
+        SecurityCode.isPresent(message) -> SkipReason.SECURITY_CODE
         hidden.containsMatchIn(message) -> SkipReason.HIDDEN_BY_ANDROID
-        // "Non autorizzato" è un rifiuto, quindi si controlla prima delle richieste di autorizzazione.
+        // Un rifiuto può citare l'autorizzazione, quindi si controlla prima.
         declined.containsMatchIn(message) -> SkipReason.DECLINED
         authorization.containsMatchIn(message) -> SkipReason.AUTHORIZATION_REQUEST
         refund.containsMatchIn(message) -> SkipReason.REFUND

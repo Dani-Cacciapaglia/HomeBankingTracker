@@ -10,5 +10,10 @@ captures/
 # Mai nel repository: chiavi di firma e dati personali
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.apk
+*.aab
+keystore.properties
 *.csv
 *.db

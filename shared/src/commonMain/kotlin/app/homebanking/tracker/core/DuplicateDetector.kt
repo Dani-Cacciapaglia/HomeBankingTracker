@@ -22,12 +22,16 @@ enum class Match {
 /** Riconosce quando Wallet e banca segnalano lo stesso pagamento. */
 object DuplicateDetector {
 
-    /** Le due notifiche possono arrivare a qualche minuto di distanza. */
-    const val WINDOW_MILLIS: Long = 10 * 60 * 1000
+    /** Entro questo tempo due segnalazioni compatibili sono lo stesso pagamento. */
+    private const val SAME_PAYMENT_MILLIS: Long = 10 * 60 * 1000
+
+    /** La banca può avvisare ore dopo: oltre i dieci minuti non si unisce più da soli, si chiede. */
+    const val WINDOW_MILLIS: Long = 24 * 60 * 60 * 1000
 
     fun compare(a: ExpenseCandidate, b: ExpenseCandidate): Match {
         if (a.payment.amount != b.payment.amount) return Match.DISTINCT
-        if (abs(a.occurredAtMillis - b.occurredAtMillis) > WINDOW_MILLIS) return Match.DISTINCT
+        val distance = abs(a.occurredAtMillis - b.occurredAtMillis)
+        if (distance > WINDOW_MILLIS) return Match.DISTINCT
 
         val cardA = a.payment.cardLast4
         val cardB = b.payment.cardLast4
@@ -42,6 +46,11 @@ object DuplicateDetector {
         // differire da quelle della banca: cifre diverse non dimostrano che le spese siano due.
         val sameCard = cardA != null && cardA == cardB
         val sameMerchant = MerchantName.areSimilar(a.payment.merchant, b.payment.merchant)
-        return if (sameCard || sameMerchant) Match.DUPLICATE else Match.DOUBTFUL
+        val compatible = sameCard || sameMerchant
+        return when {
+            distance <= SAME_PAYMENT_MILLIS -> if (compatible) Match.DUPLICATE else Match.DOUBTFUL
+            compatible -> Match.DOUBTFUL
+            else -> Match.DISTINCT
+        }
     }
 }

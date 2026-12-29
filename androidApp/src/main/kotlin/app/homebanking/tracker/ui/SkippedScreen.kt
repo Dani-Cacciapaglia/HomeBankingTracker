@@ -3,6 +3,7 @@ package app.homebanking.tracker.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -73,13 +74,20 @@ fun NotificationText(notification: RawNotificationEntity) {
     val context = LocalContext.current
     Column {
         Text(formatDateTime(notification.postedAtMillis), style = MaterialTheme.typography.bodySmall)
+        // I codici non vengono salvati, quindi qui non c'è nulla da mostrare o copiare.
+        if (notification.title.isEmpty() && notification.text.isEmpty()) return@Column
         Text(notification.title, style = MaterialTheme.typography.bodyLarge)
         Text(notification.text)
         TextButton(
             onClick = {
                 val content = Anonymizer.mask("${notification.source}\n${notification.title}\n${notification.text}")
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText(null, content))
+                val clip = ClipData.newPlainText(null, content)
+                // Da Android 13 evita l'anteprima del testo sullo schermo; prima viene ignorato.
+                clip.description.extras = PersistableBundle().apply {
+                    putBoolean("android.content.extra.IS_SENSITIVE", true)
+                }
+                clipboard.setPrimaryClip(clip)
             },
         ) {
             Text(stringResource(R.string.copy_masked))
@@ -89,9 +97,11 @@ fun NotificationText(notification: RawNotificationEntity) {
 
 private fun SkipReason.label(): Int = when (this) {
     SkipReason.HIDDEN_BY_ANDROID -> R.string.reason_hidden
+    SkipReason.SECURITY_CODE -> R.string.reason_code
     SkipReason.AUTHORIZATION_REQUEST -> R.string.reason_authorization
     SkipReason.DECLINED -> R.string.reason_declined
     SkipReason.REFUND -> R.string.reason_refund
     SkipReason.INCOMING -> R.string.reason_incoming
+    SkipReason.TO_CHECK -> R.string.reason_to_check
     SkipReason.NO_AMOUNT -> R.string.reason_no_amount
 }

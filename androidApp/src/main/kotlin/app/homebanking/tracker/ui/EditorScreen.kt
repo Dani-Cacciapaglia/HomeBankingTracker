@@ -58,8 +58,14 @@ fun EditorScreen(
     val expense = editor.expense
     val notification = editor.notifications.firstOrNull()
 
+    // Se nasce da una notifica, si propone l'importo che vi compare, con la sua valuta.
+    val suggested = notification?.takeIf { expense == null }?.let { MoneyParser.findFirst("${it.title}\n${it.text}") }
+    val currency = expense?.currency ?: suggested?.currency ?: "EUR"
+
     // rememberSaveable conserva ciò che si sta scrivendo anche ruotando il telefono.
-    var amount by rememberSaveable { mutableStateOf(expense?.amountCents?.let(::toEditableAmount).orEmpty()) }
+    var amount by rememberSaveable {
+        mutableStateOf((expense?.amountCents ?: suggested?.cents)?.let(::toEditableAmount).orEmpty())
+     }
     var merchant by rememberSaveable { mutableStateOf(expense?.merchant.orEmpty()) }
     var category by rememberSaveable { mutableStateOf(expense?.category) }
     var dateTime by rememberSaveable {
@@ -70,7 +76,6 @@ fun EditorScreen(
     var saving by remember { mutableStateOf(false) }
 
     val cents = MoneyParser.parseInput(amount)
-    val currency = expense?.currency ?: "EUR"
 
     Scaffold { insets ->
         Column(
@@ -130,6 +135,7 @@ fun EditorScreen(
                                 merchant = merchant,
                                 category = category,
                                 occurredAtMillis = dateTime,
+                                currency = currency,
                             ),
                         )
                     },
