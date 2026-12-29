@@ -1,5 +1,6 @@
 package app.homebanking.tracker.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -28,8 +29,11 @@ data class RawNotificationEntity(
     /** Spesa a cui appartiene. Dopo un'unione, più notifiche puntano alla stessa spesa. */
     val expenseId: String? = null,
     val skipReason: SkipReason? = null,
+    /** La persona l'ha vista e non le interessa: resta in archivio ma sparisce dall'elenco. */
+    @ColumnInfo(defaultValue = "0") val dismissed: Boolean = false,
 )
 
+/** Le spese eliminate restano come DISCARDED, così l'eliminazione si può annullare. */
 enum class ExpenseStatus { CONFIRMED, DOUBTFUL, DISCARDED }
 
 @Entity(tableName = "expenses", indices = [Index("occurredAtMillis"), Index("merchantKey")])
@@ -46,6 +50,8 @@ data class ExpenseEntity(
     val cardLast4: String?,
     val category: Category,
     val status: ExpenseStatus,
+    /** Corretta a mano: una notifica successiva può confermarla, ma non riscriverne i dati. */
+    @ColumnInfo(defaultValue = "0") val edited: Boolean = false,
 )
 
 /** Categoria scelta a mano per un negozio: vale anche per i pagamenti futuri. */

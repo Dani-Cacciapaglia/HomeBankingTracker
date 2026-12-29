@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -19,8 +20,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.homebanking.tracker.capture.PaymentListenerService
+import app.homebanking.tracker.ui.EditorScreen
 import app.homebanking.tracker.ui.HomeScreen
 import app.homebanking.tracker.ui.HomeViewModel
+import app.homebanking.tracker.ui.Screen
+import app.homebanking.tracker.ui.SkippedScreen
 
 class MainActivity : ComponentActivity() {
     private val viewModel: HomeViewModel by viewModels { HomeViewModel.Factory }
@@ -32,15 +36,39 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 val state by viewModel.state.collectAsStateWithLifecycle()
-                HomeScreen(
-                    state = state,
-                    hasNotificationAccess = hasNotificationAccess,
-                    onOpenAccessSettings = {
-                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    },
-                    onResolveDoubt = viewModel::resolveDoubt,
-                    onChangeCategory = viewModel::changeCategory,
-                )
+                val deleted by viewModel.deleted.collectAsStateWithLifecycle()
+                val screen by viewModel.screen.collectAsStateWithLifecycle()
+
+                BackHandler(enabled = screen != Screen.Home, onBack = viewModel::goBack)
+                when (val current = screen) {
+                    Screen.Home -> HomeScreen(
+                        state = state,
+                        hasNotificationAccess = hasNotificationAccess,
+                        deleted = deleted,
+                        onOpenAccessSettings = {
+                            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        },
+                        onShowMonth = viewModel::showMonth,
+                        onOpenSkipped = viewModel::openSkipped,
+                        onAdd = viewModel::openNewExpense,
+                        onEdit = viewModel::openExpense,
+                        onResolveDoubt = viewModel::resolveDoubt,
+                        onUndoDelete = viewModel::undoDelete,
+                        onDeleteSeen = viewModel::forgetDeleted,
+                    )
+                    Screen.Skipped -> SkippedScreen(
+                        notifications = state.skipped,
+                        onBack = viewModel::goBack,
+                        onCreateExpense = viewModel::openNotification,
+                        onDismiss = viewModel::dismissNotification,
+                    )
+                    is Screen.Editor -> EditorScreen(
+                        editor = current,
+                        onBack = viewModel::goBack,
+                        onSave = viewModel::save,
+                        onDelete = viewModel::delete,
+                    )
+                }
             }
         }
     }

@@ -36,6 +36,13 @@ adb shell appops set app.homebanking.tracker RECEIVE_SENSITIVE_NOTIFICATIONS all
 Così l'app può leggere anche notifiche con codici veri: per questo scarta quelle che li contengono
 prima di salvarle.
 
+### Se una spesa manca o è sbagliata
+
+- **Manca:** aprire *notifiche non registrate* dalla schermata principale. Da lì si crea la spesa o si copia il testo.
+- **È sbagliata:** toccarla per correggerla. In fondo c'è la notifica originale, anche questa copiabile.
+
+Il testo copiato nasconde IBAN e numeri lunghi, ma non i nomi: vanno tolti a mano prima di condividerlo.
+
 ## Test
 
 Serve un JDK 17 o successivo; per l'app anche l'Android SDK, incluso in Android Studio.

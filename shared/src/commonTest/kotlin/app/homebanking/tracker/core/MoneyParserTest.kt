@@ -32,4 +32,13 @@ class MoneyParserTest {
         assertNull(MoneyParser.findFirst("12/05/2026 EUR"))
         assertEquals(eur(10000), MoneyParser.findFirst("carta 1234 100 €"))
     }
+
+    @Test
+    fun readsTypedAmounts() {
+        assertEquals(1250, MoneyParser.parseInput(" 12,50 "))
+        assertEquals(1250, MoneyParser.parseInput("12.5"))
+        assertEquals(1200, MoneyParser.parseInput("12"))
+        assertEquals(123456, MoneyParser.parseInput("1.234,56"))
+        listOf("", "0", "abc", "-5", "12,", "12,345,6", "1 2").forEach { assertNull(MoneyParser.parseInput(it), it) }
+    }
 }
