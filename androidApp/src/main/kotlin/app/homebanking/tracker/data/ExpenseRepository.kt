@@ -12,11 +12,26 @@ import app.homebanking.tracker.core.NotificationParser
 import app.homebanking.tracker.core.ParseResult
 import app.homebanking.tracker.core.Payment
 import app.homebanking.tracker.core.RawNotification
-import app.homebanking.tracker.core.SkipReason
 import app.homebanking.tracker.core.Source
 import java.util.UUID
 import kotlin.math.abs
 import kotlinx.coroutines.flow.Flow
+
+/**
+ * Spesa compilata a mano.
+ *
+ * @property expenseId spesa da correggere, null se è nuova.
+ * @property rawNotificationId notifica non riconosciuta da cui nasce, se c'è.
+ * @property category null per lasciarla scegliere alle regole.
+ */
+data class ExpenseDraft(
+    val expenseId: String? = null,
+    val rawNotificationId: Long? = null,
+    val amountCents: Long,
+    val merchant: String?,
+    val category: Category?,
+    val occurredAtMillis: Long,
+)
 
 /** Collega la logica condivisa al database. */
 class ExpenseRepository(private val database: TrackerDatabase) {
@@ -57,7 +72,7 @@ class ExpenseRepository(private val database: TrackerDatabase) {
 
         matches.firstOrNull { (_, match) -> match == Match.DUPLICATE }?.let { (existing, _) ->
             // Wallet riporta di solito un nome più leggibile di quello bancario.
-            if (existing.source == Source.BANK && payment.merchant != null) {
+            if (existing.source == Source.BANK && !existing.edited && payment.merchant != null) {
                 dao.updateExpense(
                     existing.copy(
                         merchant = payment.merchant,
@@ -103,24 +118,67 @@ class ExpenseRepository(private val database: TrackerDatabase) {
     private suspend fun categorize(merchant: String?): Category =
         Categorizer(dao.rules().associate { it.merchantKey to it.category }).categorize(merchant)
 
-    fun observeExpenses(fromMillis: Long): Flow<List<ExpenseEntity>> = dao.observeExpenses(fromMillis)
+    fun observeExpenses(fromMillis: Long, toMillis: Long): Flow<List<ExpenseEntity>> =
+        dao.observeExpenses(fromMillis, toMillis)
 
-    fun observeHiddenCount(fromMillis: Long): Flow<Int> =
-        dao.observeSkipped(SkipReason.HIDDEN_BY_ANDROID, fromMillis)
+    /** Notifiche delle app di pagamento che non sono diventate spese. */
+    fun observeSkipped(): Flow<List<RawNotificationEntity>> = dao.observeSkipped()
+
+    suspend fun dismissNotification(rawId: Long) = dao.dismissRaw(rawId)
+
+    suspend fun notificationsOf(expenseId: String): List<RawNotificationEntity> = dao.rawsOf(expenseId)
 
     /** Risposta della persona su un possibile doppione. */
     suspend fun resolveDoubt(expenseId: String, isDuplicate: Boolean) =
         dao.setStatus(expenseId, if (isDuplicate) ExpenseStatus.DISCARDED else ExpenseStatus.CONFIRMED)
 
-    /** Cambia categoria e la ricorda per tutte le spese, passate e future, dello stesso negozio. */
-    suspend fun changeCategory(expenseId: String, category: Category) = database.withTransaction {
-        val expense = dao.expense(expenseId) ?: return@withTransaction
-        val merchantKey = expense.merchantKey
-        if (merchantKey.isNullOrEmpty()) {
-            dao.updateExpense(expense.copy(category = category))
+    suspend fun delete(expenseId: String) = dao.setStatus(expenseId, ExpenseStatus.DISCARDED)
+
+    suspend fun restore(expenseId: String, status: ExpenseStatus) = dao.setStatus(expenseId, status)
+
+    /** Salva una spesa scritta o corretta a mano. */
+    suspend fun save(draft: ExpenseDraft) = database.withTransaction {
+        val merchant = draft.merchant?.trim()?.ifEmpty { null }
+        val merchantKey = merchant?.let(MerchantName::key)
+        val previous = draft.expenseId?.let { dao.expense(it) }
+        val category = draft.category ?: categorize(merchant)
+
+        if (previous != null) {
+            dao.updateExpense(
+                previous.copy(
+                    amountCents = draft.amountCents,
+                    occurredAtMillis = draft.occurredAtMillis,
+                    merchant = merchant,
+                    merchantKey = merchantKey,
+                    category = category,
+                    edited = true,
+                ),
+            )
         } else {
-            dao.saveRule(CategoryRuleEntity(merchantKey, category))
-            dao.setCategoryForMerchant(merchantKey, category)
+            val raw = draft.rawNotificationId?.let { dao.raw(it) }
+            val expense = ExpenseEntity(
+                id = UUID.randomUUID().toString(),
+                source = raw?.source ?: Source.MANUAL,
+                notificationKey = raw?.notificationKey.orEmpty(),
+                occurredAtMillis = draft.occurredAtMillis,
+                amountCents = draft.amountCents,
+                currency = "EUR",
+                merchant = merchant,
+                merchantKey = merchantKey,
+                cardLast4 = null,
+                category = category,
+                status = ExpenseStatus.CONFIRMED,
+                edited = true,
+            )
+            dao.insertExpense(expense)
+            raw?.let { dao.setRawOutcome(it.id, expenseId = expense.id, skipReason = null) }
+        }
+
+        // Si ricorda solo una scelta esplicita, e per tutte le spese dello stesso negozio.
+        val chosen = draft.category
+        if (chosen != null && chosen != previous?.category && !merchantKey.isNullOrEmpty()) {
+            dao.saveRule(CategoryRuleEntity(merchantKey, chosen))
+            dao.setCategoryForMerchant(merchantKey, chosen)
         }
     }
 

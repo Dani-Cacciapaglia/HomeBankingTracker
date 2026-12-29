@@ -6,7 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.homebanking.tracker.core.Category
 import app.homebanking.tracker.core.RawNotification
 import app.homebanking.tracker.core.Source
-import app.homebanking.tracker.ui.homeState
+import app.homebanking.tracker.ui.summarize
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -41,9 +41,9 @@ class ExpenseRepositoryTest {
         RawNotification(Source.BANK, "b$minute", minute * 60_000L, "isybank", "Pagamento di $amount € presso $merchant"),
     )
 
-    private suspend fun expenses() = repository.observeExpenses(0).first()
+    private suspend fun expenses() = repository.observeExpenses(0, Long.MAX_VALUE).first()
 
-    private suspend fun totalCents() = homeState(expenses(), 0).totals.sumOf { it.cents }
+    private suspend fun totalCents() = summarize(expenses()).totals.sumOf { it.cents }
 
     @Test
     fun walletAndBankBecomeOneExpense() = runBlocking {
@@ -90,7 +90,7 @@ class ExpenseRepositoryTest {
     @Test
     fun categoryChoiceIsRemembered() = runBlocking {
         wallet("Da Gino", "10,00", 0)
-        repository.changeCategory(expenses().single().id, Category.RESTAURANTS)
+        repository.save(expenses().single().toDraft().copy(category = Category.RESTAURANTS))
         wallet("Da Gino", "12,00", 60)
 
         assertTrue(expenses().all { it.category == Category.RESTAURANTS })
@@ -104,5 +104,53 @@ class ExpenseRepositoryTest {
             it.moveToFirst()
             assertEquals(0, it.getInt(0))
         }
+    }
+
+    private fun ExpenseEntity.toDraft() =
+        ExpenseDraft(id, null, amountCents, merchant, category, occurredAtMillis)
+
+    @Test
+    fun manualExpenseIsCategorised() = runBlocking {
+        repository.save(ExpenseDraft(amountCents = 500, merchant = " Farmacia Rossi ", category = null, occurredAtMillis = 0))
+
+        val expense = expenses().single()
+        assertEquals("Farmacia Rossi", expense.merchant)
+        assertEquals(Category.HEALTH, expense.category)
+        assertEquals(Source.MANUAL, expense.source)
+    }
+
+    @Test
+    fun correctionSurvivesTheNextNotification() = runBlocking {
+        bank("ESSELUNGA MILANO", "18,42", 0)
+        repository.save(expenses().single().toDraft().copy(merchant = "Esselunga viale Piave"))
+        wallet("Esselunga", "18,42", 1)
+
+        assertEquals("Esselunga viale Piave", expenses().single().merchant)
+    }
+
+    @Test
+    fun deletedExpenseCanBeRestored() = runBlocking {
+        wallet("Bar Roma", "1,20", 0)
+        val expense = expenses().single()
+
+        repository.delete(expense.id)
+        assertEquals(0, expenses().size)
+        repository.restore(expense.id, expense.status)
+        assertEquals(120L, totalCents())
+    }
+
+    @Test
+    fun unreadNotificationCanBecomeAnExpenseOrBeDismissed() = runBlocking {
+        listOf("Transazione POS eseguita", "Scopri le novità").forEachIndexed { index, text ->
+            repository.record(RawNotification(Source.BANK, "n$index", index.toLong(), "isybank", text))
+        }
+        val (promotion, transaction) = repository.observeSkipped().first()
+
+        repository.dismissNotification(promotion.id)
+        repository.save(ExpenseDraft(null, transaction.id, 900, "Edicola", null, transaction.postedAtMillis))
+
+        assertEquals(0, repository.observeSkipped().first().size)
+        val expense = expenses().single()
+        assertEquals(transaction.id, repository.notificationsOf(expense.id).single().id)
     }
 }

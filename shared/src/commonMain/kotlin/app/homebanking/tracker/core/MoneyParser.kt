@@ -18,6 +18,10 @@ object MoneyParser {
         RegexOption.IGNORE_CASE,
     )
 
+    // Migliaia e decimali devono usare separatori diversi: "12,345,6" è un errore di battitura.
+    private val typedNumber =
+        Regex("""\d+(?:[.,]\d{1,2})?|\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?""")
+
     // "Saldo disponibile 1.000 €" è un importo, ma non è la spesa.
     private val balanceBefore = Regex(
         """(?:saldo|disponibil\w*|plafond|residu\w*|balance|available)[^\d.;\n]*$""",
@@ -29,6 +33,12 @@ object MoneyParser {
         .filterNot { balanceBefore.containsMatchIn(text.substring(0, it.range.first)) }
         .mapNotNull(::toMoney)
         .firstOrNull { it.cents > 0 }
+
+    /** Importo scritto a mano, senza valuta: "12,50", "12.5" o "1.234,56". Null se non è valido. */
+    fun parseInput(text: String): Long? = text.trim()
+        .takeIf(typedNumber::matches)
+        ?.let(::toCents)
+        ?.takeIf { it > 0 }
 
     private fun toMoney(match: MatchResult): Money? {
         val (symbolBefore, numberAfter, numberBefore, symbolAfter) = match.destructured

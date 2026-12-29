@@ -1,6 +1,7 @@
 package app.homebanking.tracker.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Insert
@@ -27,8 +28,17 @@ interface TrackerDao {
     @Query("SELECT DISTINCT source FROM raw_notifications WHERE expenseId = :expenseId")
     suspend fun sourcesOf(expenseId: String): List<Source>
 
-    @Query("SELECT COUNT(*) FROM raw_notifications WHERE skipReason = :reason AND postedAtMillis >= :fromMillis")
-    fun observeSkipped(reason: SkipReason, fromMillis: Long): Flow<Int>
+    @Query("SELECT * FROM raw_notifications WHERE skipReason IS NOT NULL AND NOT dismissed ORDER BY postedAtMillis DESC")
+    fun observeSkipped(): Flow<List<RawNotificationEntity>>
+
+    @Query("SELECT * FROM raw_notifications WHERE id = :id")
+    suspend fun raw(id: Long): RawNotificationEntity?
+
+    @Query("SELECT * FROM raw_notifications WHERE expenseId = :expenseId ORDER BY postedAtMillis")
+    suspend fun rawsOf(expenseId: String): List<RawNotificationEntity>
+
+    @Query("UPDATE raw_notifications SET dismissed = 1 WHERE id = :id")
+    suspend fun dismissRaw(id: Long)
 
     @Insert
     suspend fun insertExpense(expense: ExpenseEntity)
@@ -56,11 +66,11 @@ interface TrackerDao {
     @Query(
         """
         SELECT * FROM expenses
-        WHERE occurredAtMillis >= :fromMillis AND status != 'DISCARDED'
+        WHERE occurredAtMillis >= :fromMillis AND occurredAtMillis < :toMillis AND status != 'DISCARDED'
         ORDER BY occurredAtMillis DESC
         """,
     )
-    fun observeExpenses(fromMillis: Long): Flow<List<ExpenseEntity>>
+    fun observeExpenses(fromMillis: Long, toMillis: Long): Flow<List<ExpenseEntity>>
 
     @Query("UPDATE expenses SET status = :status WHERE id = :id")
     suspend fun setStatus(id: String, status: ExpenseStatus)
@@ -77,7 +87,9 @@ interface TrackerDao {
 
 @Database(
     entities = [RawNotificationEntity::class, ExpenseEntity::class, CategoryRuleEntity::class],
-    version = 1,
+    version = 2,
+    // Room ricava l'aggiornamento confrontando gli schemi salvati in androidApp/schemas.
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class TrackerDatabase : RoomDatabase() {
     abstract fun dao(): TrackerDao
@@ -85,7 +97,7 @@ abstract class TrackerDatabase : RoomDatabase() {
     companion object {
         // Il file sta nello spazio privato dell'app, che Android cifra insieme al telefono.
         // La cifratura propria del database arriverà con il backup.
-        fun open(context: Context): TrackerDatabase =
-            Room.databaseBuilder(context, TrackerDatabase::class.java, "tracker.db").build()
+        fun open(context: Context, name: String = "tracker.db"): TrackerDatabase =
+            Room.databaseBuilder(context, TrackerDatabase::class.java, name).build()
     }
 }
