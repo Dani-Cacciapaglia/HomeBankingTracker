@@ -24,7 +24,10 @@ class ExpenseRepositoryTest {
     private val database = Room.inMemoryDatabaseBuilder(
         ApplicationProvider.getApplicationContext(),
         TrackerDatabase::class.java,
-    ).build()
+    )
+        // Solo nei test, che leggono il database direttamente dal thread principale.
+        .allowMainThreadQueries()
+        .build()
     private val repository = ExpenseRepository(database)
 
     @After
