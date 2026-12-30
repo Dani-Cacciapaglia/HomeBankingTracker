@@ -33,7 +33,10 @@ data class RawNotificationEntity(
     @ColumnInfo(defaultValue = "0") val dismissed: Boolean = false,
 )
 
-/** Le spese eliminate restano come DISCARDED, così l'eliminazione si può annullare. */
+/**
+ * Le spese eliminate restano come DISCARDED, così l'eliminazione si può annullare,
+ * e si cancellano davvero quando hanno più di 90 giorni.
+ */
 enum class ExpenseStatus { CONFIRMED, DOUBTFUL, DISCARDED }
 
 @Entity(tableName = "expenses", indices = [Index("occurredAtMillis"), Index("merchantKey")])

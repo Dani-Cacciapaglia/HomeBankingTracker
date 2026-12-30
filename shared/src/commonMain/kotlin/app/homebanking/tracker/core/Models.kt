@@ -34,11 +34,17 @@ enum class SkipReason {
     /** Android ha nascosto il testo: può succedere da Android 15, serve un'autorizzazione. */
     HIDDEN_BY_ANDROID,
 
-    /** Codici o richieste di conferma: il pagamento non è ancora avvenuto. */
+    /** Conteneva un codice: si conserva solo l'orario, mai il testo. */
+    SECURITY_CODE,
+
+    /** Il pagamento non è ancora avvenuto. */
     AUTHORIZATION_REQUEST,
     DECLINED,
     REFUND,
     INCOMING,
+
+    /** C'è un importo, ma non è chiaro che sia una spesa: decide la persona. */
+    TO_CHECK,
     NO_AMOUNT,
 }
 

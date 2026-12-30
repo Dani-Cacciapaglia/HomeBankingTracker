@@ -20,6 +20,23 @@ class MoneyParserTest {
     }
 
     @Test
+    fun readsOtherWritings() {
+        assertEquals(eur(2000), MoneyParser.findFirst("20 euro"))
+        assertEquals(Money(123450, "CHF"), MoneyParser.findFirst("1'234.50 CHF"))
+        assertEquals(Money(2000, "USD"), MoneyParser.findFirst("US$20.00"))
+    }
+
+    @Test
+    fun prefersEuroWhenTwoCurrenciesAppear() {
+        assertEquals(eur(1842), MoneyParser.findFirst("$20.00 (18,42 €)"))
+    }
+
+    @Test
+    fun doesNotGuessAmbiguousAmounts() {
+        listOf("1 234,56 €", "BAR 24 100,00 €", "CA$20.00", "HK$ 20").forEach { assertNull(MoneyParser.findFirst(it), it) }
+    }
+
+    @Test
     fun skipsBalance() {
         assertEquals(eur(1250), MoneyParser.findFirst("Saldo disponibile: 1.000,00 €. Spesi 12,50 €"))
         assertNull(MoneyParser.findFirst("Il tuo saldo è di 300 €"))

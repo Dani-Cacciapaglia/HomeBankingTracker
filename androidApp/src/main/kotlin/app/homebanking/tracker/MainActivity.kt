@@ -77,7 +77,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         hasNotificationAccess = isListenerEnabled()
-        viewModel.refreshMonth()
+        if (hasNotificationAccess) PaymentListenerService.reconnect(this)
+        viewModel.refresh()
     }
 
     private fun isListenerEnabled(): Boolean {

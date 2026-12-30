@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.homebanking.tracker.core.Category
 import app.homebanking.tracker.core.RawNotification
+import app.homebanking.tracker.core.SkipReason
 import app.homebanking.tracker.core.Source
 import app.homebanking.tracker.ui.summarize
 import kotlinx.coroutines.flow.first
@@ -97,13 +98,47 @@ class ExpenseRepositoryTest {
     }
 
     @Test
-    fun securityCodesAreNeverStored() = runBlocking {
-        repository.record(RawNotification(Source.BANK, "otp", 0, "isybank", "Il tuo codice di sicurezza è 123456"))
+    fun securityCodesLeaveOnlyAPlaceholder() = runBlocking {
+        repository.record(
+            RawNotification(Source.BANK, "otp", 0, "isybank", "Usa 123456 per confermare il pagamento di 50,00 €"),
+        )
 
-        database.query("SELECT COUNT(*) FROM raw_notifications", null).use {
-            it.moveToFirst()
-            assertEquals(0, it.getInt(0))
-        }
+        val saved = repository.observeSkipped().first().single()
+        assertEquals("", saved.title + saved.text)
+        assertEquals(SkipReason.SECURITY_CODE, saved.skipReason)
+        assertEquals(0, expenses().size)
+    }
+
+    @Test
+    fun deletedExpenseIsNotSilentlyRecreatedByTheBank() = runBlocking {
+        wallet("Bar Roma", "1,20", 0)
+        repository.delete(expenses().single().id)
+        bank("BAR ROMA", "1,20", 1)
+
+        assertEquals(ExpenseStatus.DOUBTFUL, expenses().single().status)
+        assertEquals(0L, totalCents())
+    }
+
+    @Test
+    fun lateBankNotificationIsAsked() = runBlocking {
+        wallet("Bar Roma", "1,20", 0)
+        bank("BAR ROMA", "1,20", 120)
+
+        assertEquals(2, expenses().size)
+        assertEquals(120L, totalCents())
+    }
+
+    @Test
+    fun oldTextsAreErasedButExpensesRemain() = runBlocking {
+        wallet("Bar Roma", "1,20", 0)
+        repository.record(RawNotification(Source.BANK, "n", 0, "isybank", "Scopri le novità"))
+        repository.deleteOldTexts(nowMillis = 91L * 24 * 60 * 60 * 1000)
+
+        val expense = expenses().single()
+        val text = repository.notificationsOf(expense.id).single()
+        assertEquals("", text.title + text.text)
+        assertEquals(0, repository.observeSkipped().first().size)
+        assertEquals(120L, totalCents())
     }
 
     private fun ExpenseEntity.toDraft() =

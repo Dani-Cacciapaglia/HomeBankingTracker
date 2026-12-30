@@ -3,13 +3,13 @@ package app.homebanking.tracker.core
 /** Trova importi nel testo, sia in formato italiano (1.234,56 €) sia inglese (€1,234.56). */
 object MoneyParser {
 
-    private const val CURRENCY = """€|\$|£|(?<!\p{L})(?:EUR|USD|GBP|CHF)(?!\p{L})"""
+    // Un "$" preceduto da lettere è un'altra valuta (CA$, HK$): meglio non leggerlo che sbagliarlo.
+    private const val CURRENCY = """€|(?<!\p{L})US\$|(?<!\p{L})\$|£|(?<!\p{L})(?:EURO?|USD|GBP|CHF)(?!\p{L})"""
 
-    // Prima alternativa: migliaia separate da punto, virgola o spazio non divisibile.
-    // Lo spazio normale è escluso, altrimenti "carta 1234 100 €" diventerebbe un solo numero.
+    // Prima alternativa: migliaia separate da punto, virgola, apostrofo o spazio non divisibile.
     // I controlli ai bordi evitano di leggere come importo un pezzo di data o di telefono.
     private const val NUMBER =
-        """(?<![\d.,/+])(?:\d{1,3}(?:[.,\u00A0\u202F]\d{3})+|\d+)(?:[.,]\d{1,2})?(?![\d/]|[.,]\d)"""
+        """(?<![\d.,/+'’])(?:\d{1,3}(?:[.,'’\u00A0\u202F]\d{3})+|\d+)(?:[.,]\d{1,2})?(?![\d/]|[.,]\d)"""
 
     private const val SPACE = """[\s\u00A0\u202F]*"""
 
@@ -28,11 +28,39 @@ object MoneyParser {
         RegexOption.IGNORE_CASE,
     )
 
-    /** Primo importo maggiore di zero che non sia un saldo, oppure null. */
-    fun findFirst(text: String): Money? = amount.findAll(text)
-        .filterNot { balanceBefore.containsMatchIn(text.substring(0, it.range.first)) }
-        .mapNotNull(::toMoney)
-        .firstOrNull { it.cents > 0 }
+    // Con lo spazio normale "1 234,56 €" può essere un importo solo oppure un numero seguito da
+    // un importo ("BAR 24 100,00 €"): non si può sapere, quindi non si indovina.
+    private val shortNumberBefore = Regex("""(?<!\d)\d{1,3} $""")
+    private val threeDigitsFirst = Regex("""^\d{3}(?!\d)""")
+
+    /**
+     * Importo del pagamento, oppure null se manca o è ambiguo. Esclude i saldi; se ci sono due
+     * valute sceglie gli euro, cioè quanto viene davvero addebitato.
+     */
+    fun findFirst(text: String): Money? {
+        val matches = amount.findAll(text)
+            .filterNot { balanceBefore.containsMatchIn(text.substring(0, it.range.first)) }
+            .toList()
+        if (matches.any { isAmbiguous(text, it) }) return null
+        val amounts = matches.mapNotNull(::toMoney).filter { it.cents > 0 }
+        return amounts.firstOrNull { it.currency == "EUR" } ?: amounts.firstOrNull()
+    }
+
+    /** True se il testo comincia con un importo, come nelle ricevute di Google Wallet. */
+    internal fun startsWithAmount(text: String): Boolean = amount.matchesAt(text.trimStart(), 0)
+
+    /**
+     * Toglie gli importi riconoscibili con certezza. Un numero lungo senza separatori resta,
+     * perché in "codice 123456 EUR 50" il primo numero non è un importo.
+     */
+    internal fun removeAmounts(text: String): String = amount.replace(text) { match ->
+        val number = match.groupValues[2].ifEmpty { match.groupValues[3] }
+        if (Regex("""\d{4,}""").matches(number)) match.value else " # "
+    }
+
+    private fun isAmbiguous(text: String, match: MatchResult): Boolean =
+        threeDigitsFirst.containsMatchIn(match.value) &&
+            shortNumberBefore.containsMatchIn(text.substring(0, match.range.first))
 
     /** Importo scritto a mano, senza valuta: "12,50", "12.5" o "1.234,56". Null se non è valido. */
     fun parseInput(text: String): Long? = text.trim()
@@ -60,9 +88,9 @@ object MoneyParser {
         return if (digits.length <= 15) digits.toLongOrNull() else null
     }
 
-    private fun currencyCode(symbol: String): String = when (symbol) {
-        "€" -> "EUR"
-        "$" -> "USD"
+    private fun currencyCode(symbol: String): String = when (symbol.uppercase()) {
+        "€", "EURO" -> "EUR"
+        "$", "US$" -> "USD"
         "£" -> "GBP"
         else -> symbol.uppercase()
     }

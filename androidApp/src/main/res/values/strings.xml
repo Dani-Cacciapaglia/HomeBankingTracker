@@ -3,7 +3,7 @@
     <string name="app_name">Home Banking Tracker</string>
     <string name="listener_name">Lettura dei pagamenti</string>
     <string name="access_title">Serve l\'accesso alle notifiche</string>
-    <string name="access_body">L\'app salva solo le notifiche di Google Wallet e isybank. I dati restano sul telefono: l\'app non ha accesso a internet.</string>
+    <string name="access_body">Android consegna all\'app tutte le notifiche, ma l\'app legge e salva solo quelle di Google Wallet e isybank. Non ha accesso a internet.</string>
     <string name="access_button">Apri impostazioni</string>
     <string name="hidden_title">Alcune notifiche sono nascoste</string>
     <string name="empty">Ancora nessuna spesa. Il prossimo pagamento comparirà qui.</string>
@@ -26,6 +26,10 @@
     <string name="skipped_help">L\'app le ha ricevute ma non ne ha fatto una spesa. Se una lo era, creala da qui. Il testo copiato nasconde i numeri lunghi: prima di condividerlo controlla che non contenga nomi.</string>
     <string name="skipped_empty">Nessuna notifica da controllare.</string>
     <string name="reason_hidden">Testo nascosto da Android</string>
+    <string name="reason_code">Conteneva un codice: testo non salvato</string>
+    <string name="reason_to_check">Da verificare: può non essere una spesa</string>
+    <string name="last_received">Ultima notifica ricevuta: %1$s</string>
+    <string name="never_received">Nessuna notifica di pagamento ricevuta finora</string>
     <string name="reason_authorization">Richiesta di autorizzazione</string>
     <string name="reason_declined">Pagamento rifiutato</string>
     <string name="reason_refund">Rimborso</string>

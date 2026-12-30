@@ -12,6 +12,7 @@ import app.homebanking.tracker.core.NotificationParser
 import app.homebanking.tracker.core.ParseResult
 import app.homebanking.tracker.core.Payment
 import app.homebanking.tracker.core.RawNotification
+import app.homebanking.tracker.core.SkipReason
 import app.homebanking.tracker.core.Source
 import java.util.UUID
 import kotlin.math.abs
@@ -31,6 +32,7 @@ data class ExpenseDraft(
     val merchant: String?,
     val category: Category?,
     val occurredAtMillis: Long,
+    val currency: String = "EUR",
 )
 
 /** Collega la logica condivisa al database. */
@@ -44,14 +46,17 @@ class ExpenseRepository(private val database: TrackerDatabase) {
      * vede già la spesa creata dalla prima e non ne crea un'altra.
      */
     suspend fun record(notification: RawNotification) {
-        // I codici di sicurezza non devono restare scritti da nessuna parte.
-        if (NotificationParser.isAuthorizationRequest(notification.title, notification.text)) return
+        val result = NotificationParser.parse(notification)
+        val hasSecurityCode = result == ParseResult.Skipped(SkipReason.SECURITY_CODE)
 
         database.withTransaction {
-            val rawId = dao.insertRaw(notification.toEntity())
+            // Se si riconosce un codice si conserva solo l'orario: un eventuale pagamento si vede
+            // nell'elenco e si aggiunge a mano, ma il testo non viene scritto.
+            val raw = notification.toEntity()
+            val rawId = dao.insertRaw(if (hasSecurityCode) raw.copy(title = "", text = "") else raw)
             if (rawId == ALREADY_SAVED) return@withTransaction
 
-            when (val result = NotificationParser.parse(notification)) {
+            when (result) {
                 is ParseResult.Skipped -> dao.setRawOutcome(rawId, expenseId = null, skipReason = result.reason)
                 is ParseResult.Success -> {
                     val expenseId = mergeOrCreate(notification, result.payment)
@@ -68,9 +73,11 @@ class ExpenseRepository(private val database: TrackerDatabase) {
             notification.postedAtMillis,
             payment,
         )
-        val matches = nearbyExpenses(incoming).map { it to DuplicateDetector.compare(it.toCandidate(), incoming) }
+        val (deleted, kept) = nearbyExpenses(incoming)
+            .map { it to DuplicateDetector.compare(it.toCandidate(), incoming) }
+            .partition { (expense, _) -> expense.status == ExpenseStatus.DISCARDED }
 
-        matches.firstOrNull { (_, match) -> match == Match.DUPLICATE }?.let { (existing, _) ->
+        kept.firstOrNull { (_, match) -> match == Match.DUPLICATE }?.let { (existing, _) ->
             // Wallet riporta di solito un nome più leggibile di quello bancario.
             if (existing.source == Source.BANK && !existing.edited && payment.merchant != null) {
                 dao.updateExpense(
@@ -84,7 +91,9 @@ class ExpenseRepository(private val database: TrackerDatabase) {
             return existing.id
         }
 
-        val doubtful = matches.any { (_, match) -> match == Match.DOUBTFUL }
+        // Se la spesa corrispondente era stata eliminata non si ricrea in silenzio: si chiede.
+        val doubtful = kept.any { (_, match) -> match == Match.DOUBTFUL } ||
+            deleted.any { (_, match) -> match != Match.DISTINCT }
         val expense = ExpenseEntity(
             id = UUID.randomUUID().toString(),
             source = notification.source,
@@ -124,6 +133,17 @@ class ExpenseRepository(private val database: TrackerDatabase) {
     /** Notifiche delle app di pagamento che non sono diventate spese. */
     fun observeSkipped(): Flow<List<RawNotificationEntity>> = dao.observeSkipped()
 
+    /** Orario dell'ultima notifica ricevuta: se è troppo vecchio, qualcosa non sta funzionando. */
+    fun observeLastReceived(): Flow<Long?> = dao.observeLastReceived()
+
+    /** Cancella i testi più vecchi di 90 giorni, anche se mai esaminati. Le spese restano. */
+    suspend fun deleteOldTexts(nowMillis: Long) = database.withTransaction {
+        val limit = nowMillis - TEXT_RETENTION_MILLIS
+        dao.deleteSkippedBefore(limit)
+        dao.eraseTextsBefore(limit)
+        dao.deleteDiscardedBefore(limit)
+    }
+
     suspend fun dismissNotification(rawId: Long) = dao.dismissRaw(rawId)
 
     suspend fun notificationsOf(expenseId: String): List<RawNotificationEntity> = dao.rawsOf(expenseId)
@@ -162,7 +182,7 @@ class ExpenseRepository(private val database: TrackerDatabase) {
                 notificationKey = raw?.notificationKey.orEmpty(),
                 occurredAtMillis = draft.occurredAtMillis,
                 amountCents = draft.amountCents,
-                currency = "EUR",
+                currency = draft.currency,
                 merchant = merchant,
                 merchantKey = merchantKey,
                 cardLast4 = null,
@@ -184,6 +204,7 @@ class ExpenseRepository(private val database: TrackerDatabase) {
 
     private companion object {
         const val ALREADY_SAVED = -1L
+        const val TEXT_RETENTION_MILLIS = 90L * 24 * 60 * 60 * 1000
     }
 }
 

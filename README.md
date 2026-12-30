@@ -13,32 +13,58 @@ a un server di casa.
 
 `shared` non dipende da Android: si prova in pochi secondi e si può riusare su iPhone o su un server.
 
-## Provare l'app sul telefono
+## Installare l'app sul telefono
 
-1. Aprire il progetto con Android Studio, collegare il telefono via USB con il debug attivo e premere **Run**.
-   In alternativa, scaricare `apk-di-prova` dall'ultima esecuzione della CI su GitHub.
-2. Nell'app, aprire le impostazioni e concedere l'accesso alle notifiche. Se la voce è bloccata:
+Per l'uso vero serve la versione *release*, firmata con una chiave personale. La versione di prova che
+si avvia con **Run** è leggibile da un computer autorizzato al debug: usarla solo con dati finti.
+
+1. In Android Studio: *Build > Generate Signed App Bundle or APK > APK*.
+2. La prima volta, creare la chiave con *Create new*. Salvarla **fuori dalla cartella del progetto** e
+   tenerne una copia insieme alla password: senza, non si può più aggiornare l'app conservando i dati.
+3. Scegliere *release*, copiare l'APK sul telefono e aprirlo.
+4. Nell'app, aprire le impostazioni e concedere l'accesso alle notifiche. Se la voce è bloccata:
    *Impostazioni > App > Home Banking Tracker > menu ⋮ > Consenti impostazioni con limitazioni*.
-3. Verificare che Google Wallet e isybank mostrino una notifica a ogni pagamento.
+5. Se la pagina dell'accesso permette di scegliere le app, lasciare solo Google Wallet e isybank.
+6. Verificare che Google Wallet e isybank mostrino una notifica a ogni pagamento.
 
-Gli APK della CI sono solo per una prova: ognuno ha una firma diversa, quindi per installarne uno nuovo
-bisogna disinstallare il precedente e **si perdono i dati**. Per l'uso quotidiano conviene Android Studio.
+Se sul telefono c'è un APK di prova scaricato in precedenza da GitHub, va disinstallato prima: ha un'altra
+firma e lo stesso nome interno. I suoi dati vanno persi.
+
+La versione di prova si installa come app separata, *Tracker (prova)*, e non tocca i dati di quella vera.
+
+### Cosa vede e cosa conserva
+
+- Android consegna all'app **tutte** le notifiche. Il codice guarda da quale app arrivano e ignora subito
+  quelle diverse da Google Wallet e isybank.
+- L'app non ha il permesso di usare internet; la CI lo controlla a ogni modifica.
+- L'accesso alle notifiche permetterebbe anche di chiuderle o di usarne i pulsanti. Il codice non lo fa,
+  ma è una garanzia del codice, non di Android.
+- Se riconosce un codice di sicurezza, salva solo l'orario. Il riconoscimento si basa su parole chiave e
+  **può sbagliare**.
+- I testi delle notifiche con più di 90 giorni si cancellano quando si apre l'app o il servizio si
+  ricollega, anche se non esaminati. Le spese restano.
+- Non esiste ancora un backup: disinstallare l'app o perdere il telefono cancella tutto.
 
 ### Se l'app segnala notifiche nascoste
 
-Da Android 15 il sistema può oscurare le notifiche che sembrano contenere codici. Con il telefono
-collegato al computer:
+Da Android 15 il sistema può oscurare le notifiche che sembrano contenere codici. **Usare questo comando
+solo se mancano davvero dei pagamenti:** da quel momento Android consegna all'app il testo completo delle
+notifiche di tutte le app, compresi i codici ricevuti per SMS.
 
 ```bash
 adb shell appops set app.homebanking.tracker RECEIVE_SENSITIVE_NOTIFICATIONS allow
 ```
 
-Così l'app può leggere anche notifiche con codici veri: per questo scarta quelle che li contengono
-prima di salvarle.
+Per tornare indietro, e disattivare poi il debug USB:
+
+```bash
+adb shell appops set app.homebanking.tracker RECEIVE_SENSITIVE_NOTIFICATIONS default
+```
 
 ### Se una spesa manca o è sbagliata
 
-- **Manca:** aprire *notifiche non registrate* dalla schermata principale. Da lì si crea la spesa o si copia il testo.
+- **Manca:** aprire *notifiche non registrate* dalla schermata principale. Ci finisce tutto ciò che non è
+  chiaramente una spesa. Da lì la si crea o si copia il testo.
 - **È sbagliata:** toccarla per correggerla. In fondo c'è la notifica originale, anche questa copiabile.
 
 Il testo copiato nasconde IBAN e numeri lunghi, ma non i nomi: vanno tolti a mano prima di condividerlo.
@@ -53,7 +79,7 @@ Serve un JDK 17 o successivo; per l'app anche l'Android SDK, incluso in Android 
 ```
 
 Gli stessi test partono su GitHub a ogni pull request, che controlla anche che l'APK non abbia il
-permesso di usare internet.
+permesso di usare internet e non sia ispezionabile.
 
 ## Regola sui dati
 

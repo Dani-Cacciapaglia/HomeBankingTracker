@@ -95,6 +95,16 @@ fun HomeScreen(
                     }
                 }
             }
+            if (hasNotificationAccess) {
+                item {
+                    Text(
+                        state.lastReceivedMillis
+                            ?.let { stringResource(R.string.last_received, formatDateTime(it)) }
+                            ?: stringResource(R.string.never_received),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
             item { MonthPicker(state, onShowMonth) }
             item { MonthSummary(state.summary) }
             if (state.expenses.isEmpty()) {
