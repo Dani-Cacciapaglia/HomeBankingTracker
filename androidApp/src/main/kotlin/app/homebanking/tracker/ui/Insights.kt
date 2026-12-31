@@ -17,6 +17,8 @@ data class Insights(
     val slices: List<Slice> = emptyList(),
     /** Dodici valori, da gennaio a dicembre, dell'anno mostrato. */
     val months: List<Long> = List(12) { 0L },
+    /** Parte straordinaria di ognuno dei dodici mesi. */
+    val extraordinaryMonths: List<Long> = List(12) { 0L },
     val previousCents: Long = 0,
     /** Totali nelle altre valute, da mostrare a parte. */
     val otherCurrencies: List<Money> = emptyList(),
@@ -36,6 +38,7 @@ fun computeInsights(
     zone: ZoneId = ZoneId.systemDefault(),
 ): Insights {
     val months = LongArray(12)
+    val extraordinaryMonths = LongArray(12)
     val bySlice = HashMap<String, Long>()
     val others = HashMap<String, Long>()
     val previous = period.previous()
@@ -55,7 +58,10 @@ fun computeInsights(
             if (month in period) others.merge(expense.currency, cents, Long::plus)
             continue
         }
-        if (month.year == period.year) months[month.monthValue - 1] += cents
+        if (month.year == period.year) {
+            months[month.monthValue - 1] += cents
+            if (expense.extraordinary) extraordinaryMonths[month.monthValue - 1] += cents
+        }
         if (month in previous) previousTotal += cents
         if (month in period) {
             total += cents
@@ -66,6 +72,7 @@ fun computeInsights(
         totalCents = total,
         slices = bySlice.map { (id, cents) -> Slice(id, cents) }.sortedByDescending { it.cents },
         months = months.asList(),
+        extraordinaryMonths = extraordinaryMonths.asList(),
         previousCents = previousTotal,
         otherCurrencies = others.map { (currency, cents) -> Money(cents, currency) }.sortedBy { it.currency },
     )

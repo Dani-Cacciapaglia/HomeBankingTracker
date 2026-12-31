@@ -10,6 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,6 +26,31 @@ class MigrationTest {
 
     @Test
     fun versionTwoKeepsItsExpenses() = keepsExpensesAndRules(version = 2)
+
+    @Test
+    fun versionThreeKeepsItsExpenses() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        createFromSchema(context.getDatabasePath("old3.db"), version = 3) {
+            execSQL(
+                """
+                INSERT INTO expenses
+                    (id, source, notificationKey, occurredAtMillis, amountCents, currency, category, status, edited)
+                VALUES ('a', 'WALLET', 'k', 5, 1250, 'EUR', 'mia', 'CONFIRMED', 1)
+                """,
+            )
+            execSQL("INSERT INTO categories (id, name, parentId, color, position) VALUES ('mia', 'Cane', NULL, 1, 0)")
+        }
+
+        val database = TrackerDatabase.open(context, "old3.db")
+        val expense = database.dao().observeExpenses(0, 10).first().single()
+        val category = database.dao().categories().single()
+        database.close()
+
+        assertEquals("mia", expense.categoryId)
+        assertTrue(expense.edited)
+        assertFalse(expense.extraordinary)
+        assertEquals("Cane", category.name)
+    }
 
     private fun keepsExpensesAndRules(version: Int) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
@@ -60,6 +86,7 @@ class MigrationTest {
 
         assertEquals(1250L, expense.amountCents)
         assertFalse(expense.edited)
+        assertFalse(expense.extraordinary)
         // La vecchia categoria ora è una sottocategoria di "Tempo libero", con lo stesso id.
         assertEquals("LEISURE", categories.getValue(expense.categoryId).parentId)
         assertEquals("RESTAURANTS", rule.categoryId)

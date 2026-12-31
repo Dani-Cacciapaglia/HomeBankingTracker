@@ -75,7 +75,10 @@ fun TrackerScreen(
         floatingActionButton = {
             if (current !is Screen.Editor && (current != null || tab != Tab.CATEGORIES)) {
                 FloatingActionButton(
-                    onClick = { viewModel.open(Screen.Editor(null, emptyList())) },
+                    onClick = {
+                        // Dal registro delle straordinarie si aggiunge una spesa straordinaria.
+                        viewModel.open(Screen.Editor(null, emptyList(), extraordinary = current == Screen.Extraordinary))
+                    },
                     containerColor = MaterialTheme.colorScheme.primary,
                 ) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_expense)) }
             }
@@ -108,6 +111,7 @@ private val Screen.stateKey: String
     get() = when (this) {
         is Screen.Area -> "area:$areaId"
         Screen.Skipped -> "skipped"
+        Screen.Extraordinary -> "extraordinary"
         is Screen.Editor -> "editor:${expense?.id}:${notifications.firstOrNull()?.id}"
     }
 
@@ -127,9 +131,17 @@ private fun TabContent(
         onChangePeriod = viewModel::showPeriod,
         onOpenArea = { viewModel.open(Screen.Area(it)) },
         onOpenSkipped = { viewModel.open(Screen.Skipped) },
+        onOpenExtraordinary = { viewModel.open(Screen.Extraordinary) },
         onOpenDoubts = viewModel::showDoubts,
     )
-    Tab.EXPENSES -> ExpensesScreen(state, viewModel::showPeriod, viewModel::openExpense, viewModel::resolveDoubt)
+    Tab.EXPENSES -> ExpensesScreen(
+        state = state,
+        onChangePeriod = viewModel::showPeriod,
+        onEdit = viewModel::openExpense,
+        onResolveDoubt = viewModel::resolveDoubt,
+        onOpenSkipped = { viewModel.open(Screen.Skipped) },
+        onOpenExtraordinary = { viewModel.open(Screen.Extraordinary) },
+    )
     Tab.CATEGORIES -> CategoriesScreen(
         tree = state.tree,
         version = version,
@@ -154,6 +166,10 @@ private fun OpenScreen(viewModel: TrackerViewModel, screen: Screen, state: UiSta
         onCreateExpense = { viewModel.open(Screen.Editor(null, listOf(it))) },
         onDismiss = viewModel::dismissNotification,
     )
+    Screen.Extraordinary -> {
+        val expenses by viewModel.extraordinary.collectAsStateWithLifecycle()
+        ExtraordinaryScreen(expenses, state.tree, viewModel::goBack, viewModel::openExpense, viewModel::resolveDoubt)
+    }
     is Screen.Editor -> EditorScreen(
         editor = screen,
         tree = state.tree,

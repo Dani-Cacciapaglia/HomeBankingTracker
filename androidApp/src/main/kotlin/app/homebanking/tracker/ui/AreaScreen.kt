@@ -26,6 +26,11 @@ fun AreaScreen(
 ) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val insights = remember(state, areaId) { computeInsights(state.yearExpenses, state.tree, state.period, areaId) }
+    val averages = remember(state, areaId) {
+        val all = computeAverages(state.spending, state.tree, state.period, state.date, areaId)
+        // Per una sola macroarea il giorno e la settimana oscillano troppo per dire qualcosa.
+        all.copy(comparisons = all.comparisons.filter { it.span == Span.MONTH || it.span == Span.YEAR })
+    }
     val expenses = remember(state, areaId, selectedId) {
         state.expenses.filter {
             if (selectedId == null) state.tree.areaOf(it.categoryId) == areaId else it.categoryId == selectedId
@@ -45,6 +50,7 @@ fun AreaScreen(
                 onSelect = { selectedId = if (selectedId == it) null else it },
             )
         }
+        item { AveragesPanel(averages, state.period) }
         item {
             Panel(title = stringResource(R.string.trend_title, state.period.year)) {
                 MonthBars(
@@ -54,6 +60,8 @@ fun AreaScreen(
                     lastMonth = if (state.period.year < state.today.year) 12 else state.today.monthValue,
                     color = state.tree.displayColor(areaId),
                     onSelect = { onChangePeriod(Period(state.period.year, it)) },
+                    extraordinary = insights.extraordinaryMonths,
+                    average = averages.monthly,
                 )
             }
         }

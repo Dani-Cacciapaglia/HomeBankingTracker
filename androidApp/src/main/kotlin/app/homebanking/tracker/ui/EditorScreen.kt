@@ -79,6 +79,7 @@ fun EditorScreen(
     var merchant by rememberSaveable { mutableStateOf(expense?.merchant.orEmpty()) }
     var categoryId by rememberSaveable { mutableStateOf(expense?.categoryId) }
     var applyToMerchant by rememberSaveable { mutableStateOf(true) }
+    var extraordinary by rememberSaveable { mutableStateOf(expense?.extraordinary ?: editor.extraordinary) }
     var dateTime by rememberSaveable {
         mutableLongStateOf(expense?.occurredAtMillis ?: notification?.postedAtMillis ?: System.currentTimeMillis())
     }
@@ -126,6 +127,11 @@ fun EditorScreen(
         if (categoryId != null && categoryId != expense?.categoryId && merchant.isNotBlank()) {
             SwitchRow(stringResource(R.string.apply_to_merchant), applyToMerchant) { applyToMerchant = it }
         }
+        SwitchRow(
+            stringResource(R.string.extraordinary),
+            extraordinary,
+            help = stringResource(R.string.extraordinary_help),
+        ) { extraordinary = it }
         Button(
             enabled = cents != null && !saving,
             modifier = Modifier.fillMaxWidth(),
@@ -141,6 +147,7 @@ fun EditorScreen(
                         occurredAtMillis = dateTime,
                         currency = currency,
                         applyToMerchant = applyToMerchant,
+                        extraordinary = extraordinary,
                     ),
                 )
             },
@@ -159,7 +166,7 @@ fun EditorScreen(
 }
 
 @Composable
-private fun SwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(text: String, checked: Boolean, help: String? = null, onChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -168,7 +175,16 @@ private fun SwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Uni
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, Modifier.weight(1f).padding(end = 12.dp))
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(text)
+            help?.let {
+                Text(
+                    it,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
         // Si tocca l'intera riga: l'interruttore mostra solo lo stato.
         Switch(checked, onCheckedChange = null)
     }

@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.Flow
  * @property expenseId spesa da correggere, null se è nuova.
  * @property rawNotificationId notifica non riconosciuta da cui nasce, se c'è.
  * @property categoryId null per lasciarla scegliere alle regole.
+ * @property extraordinary se resta fuori dalle medie. Riguarda solo questa spesa, non il negozio.
  * @property applyToMerchant se la categoria scelta vale per tutte le spese dello stesso negozio.
  */
 data class ExpenseDraft(
@@ -35,6 +36,7 @@ data class ExpenseDraft(
     val occurredAtMillis: Long,
     val currency: String = "EUR",
     val applyToMerchant: Boolean = true,
+    val extraordinary: Boolean = false,
 )
 
 /** Collega la logica condivisa al database. */
@@ -176,6 +178,13 @@ class ExpenseRepository(private val database: TrackerDatabase) {
     fun observeExpenses(fromMillis: Long, toMillis: Long): Flow<List<ExpenseEntity>> =
         dao.observeExpenses(fromMillis, toMillis)
 
+    /** Spese straordinarie di sempre, dalla più recente. */
+    fun observeExtraordinary(): Flow<List<ExpenseEntity>> = dao.observeExtraordinary()
+
+    /** Spese in euro confermate, per calcolare le medie. */
+    fun observeSpending(fromMillis: Long, toMillis: Long): Flow<List<Spending>> =
+        dao.observeSpending(fromMillis, toMillis)
+
     /** Notifiche delle app di pagamento che non sono diventate spese. */
     fun observeSkipped(): Flow<List<RawNotificationEntity>> = dao.observeSkipped()
 
@@ -221,6 +230,7 @@ class ExpenseRepository(private val database: TrackerDatabase) {
                     merchantKey = merchantKey,
                     categoryId = categoryId,
                     edited = true,
+                    extraordinary = draft.extraordinary,
                 ),
             )
         } else {
@@ -238,6 +248,7 @@ class ExpenseRepository(private val database: TrackerDatabase) {
                 categoryId = categoryId,
                 status = ExpenseStatus.CONFIRMED,
                 edited = true,
+                extraordinary = draft.extraordinary,
             )
             dao.insertExpense(expense)
             raw?.let { dao.setRawOutcome(it.id, expenseId = expense.id, skipReason = null) }

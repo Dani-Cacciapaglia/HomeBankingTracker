@@ -17,10 +17,12 @@ private val dateTime = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.I
 private val time = DateTimeFormatter.ofPattern("HH:mm", Locale.ITALY)
 private val day = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ITALY)
 private val shortDay = DateTimeFormatter.ofPattern("EEE d", Locale.ITALY)
+private val dayAndMonth = DateTimeFormatter.ofPattern("d MMMM", Locale.ITALY)
 private val dayAndYear = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ITALY)
 private val monthAndYear = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.ITALY)
 
-fun Long.toLocalDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()
+fun Long.toLocalDate(zone: ZoneId = ZoneId.systemDefault()): LocalDate =
+    Instant.ofEpochMilli(this).atZone(zone).toLocalDate()
 
 fun formatDateTime(millis: Long): String = dateTime.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
 
@@ -35,6 +37,9 @@ fun LocalDate.format(today: LocalDate = LocalDate.now()): String = when {
 
 /** "Mar 29", per i pulsanti stretti. */
 fun LocalDate.formatShort(): String = shortDay.format(this).capitalized()
+
+/** "7 gennaio". */
+fun LocalDate.formatDayAndMonth(): String = dayAndMonth.format(this)
 
 fun Period.format(): String =
     if (month == null) year.toString() else monthAndYear.format(YearMonth.of(year, month)).capitalized()

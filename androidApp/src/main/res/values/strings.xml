@@ -97,4 +97,49 @@
     <string name="detail_of">Dettaglio di %1$s</string>
     <string name="add_new">Nuova</string>
     <string name="apply_to_merchant">Usa questa categoria per tutte le spese di questo negozio</string>
+    <string name="averages_title">Rispetto alla media</string>
+    <string name="per_day">Al giorno</string>
+    <string name="per_week">Alla settimana</string>
+    <string name="today">Oggi</string>
+    <string name="this_week">Questa settimana</string>
+    <string name="monthly_in">Al mese nel %1$d</string>
+    <string name="monthly_before">Nel %1$d: %2$s</string>
+    <string name="on_average">In media %1$s</string>
+    <string name="on_average_so_far">In media %1$s, a oggi %2$s</string>
+    <string name="average_from">Media disponibile dal %1$s</string>
+    <string name="no_comparison">Nessun periodo precedente</string>
+    <string name="trend_up">Sopra la media</string>
+    <string name="trend_down">Sotto la media</string>
+    <string name="trend_steady">In linea con la media</string>
+    <string name="percent_above">%1$s sopra la media</string>
+    <string name="percent_below">%1$s sotto la media</string>
+    <string name="usual">Di solito</string>
+    <string name="usual_week">Di solito, a questo punto della settimana</string>
+    <string name="usual_month">Di solito, a questo punto del mese</string>
+    <string name="usual_year">L\'anno prima</string>
+    <string name="whole_week">Media di una settimana intera</string>
+    <string name="whole_month">Media di un mese intero</string>
+    <string name="excluded">Straordinarie escluse</string>
+    <plurals name="samples_days">
+        <item quantity="one">Media di %1$d giorno.</item>
+        <item quantity="many">Media di %1$d di giorni.</item>
+        <item quantity="other">Media degli ultimi %1$d giorni.</item>
+    </plurals>
+    <plurals name="samples_weeks">
+        <item quantity="one">Media di %1$d settimana.</item>
+        <item quantity="many">Media di %1$d di settimane.</item>
+        <item quantity="other">Media delle ultime %1$d settimane.</item>
+    </plurals>
+    <plurals name="samples_months">
+        <item quantity="one">Confronto con %1$d mese.</item>
+        <item quantity="many">Confronto con %1$d di mesi.</item>
+        <item quantity="other">Media di %1$d mesi precedenti.</item>
+    </plurals>
+    <string name="extraordinary">Spesa straordinaria</string>
+    <string name="extraordinary_help">Resta nei totali, ma non conta nelle medie.</string>
+    <string name="extraordinary_mark">Straordinaria</string>
+    <string name="more">Altro</string>
+    <string name="extraordinary_title">Spese straordinarie</string>
+    <string name="extraordinary_intro">Contano nei totali del mese, ma non nelle medie. Per aggiungerne una tocca +, oppure apri una spesa già registrata e attiva «Spesa straordinaria».</string>
+    <string name="extraordinary_empty">Non ce ne sono ancora.</string>
 </resources>

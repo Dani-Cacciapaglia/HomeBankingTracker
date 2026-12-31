@@ -14,6 +14,8 @@ import app.homebanking.tracker.data.ExpenseDraft
 import app.homebanking.tracker.data.ExpenseEntity
 import app.homebanking.tracker.data.ExpenseRepository
 import app.homebanking.tracker.data.RawNotificationEntity
+import app.homebanking.tracker.data.Spending
+import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,7 +31,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class UiState(
-    val today: YearMonth = YearMonth.now(),
+    val date: LocalDate = LocalDate.now(),
+    val today: YearMonth = YearMonth.from(date),
     val period: Period = Period(today),
     val tree: CategoryTree = CategoryTree(),
     /** Spese dell'anno mostrato, più il dicembre precedente per il confronto. */
@@ -37,6 +40,9 @@ data class UiState(
     /** Solo quelle del periodo, dalla più recente. */
     val expenses: List<ExpenseEntity> = emptyList(),
     val insights: Insights = Insights(),
+    /** Spese anche dei mesi precedenti, da cui si ricavano le medie. */
+    val spending: List<Spending> = emptyList(),
+    val averages: Averages = Averages(),
     val skipped: List<RawNotificationEntity> = emptyList(),
     val lastReceivedMillis: Long? = null,
     /** Di tutti i mesi, non solo di quello mostrato. */
@@ -54,14 +60,24 @@ sealed interface Screen {
 
     data object Skipped : Screen
 
-    /** @property expense spesa da correggere, null se è nuova. */
-    data class Editor(val expense: ExpenseEntity?, val notifications: List<RawNotificationEntity>) : Screen
+    /** Registro delle spese straordinarie. */
+    data object Extraordinary : Screen
+
+    /**
+     * @property expense spesa da correggere, null se è nuova.
+     * @property extraordinary se una spesa nuova nasce già straordinaria.
+     */
+    data class Editor(
+        val expense: ExpenseEntity?,
+        val notifications: List<RawNotificationEntity>,
+        val extraordinary: Boolean = false,
+    ) : Screen
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TrackerViewModel(private val repository: ExpenseRepository) : ViewModel() {
 
-    private val today = MutableStateFlow(YearMonth.now())
+    private val today = MutableStateFlow(LocalDate.now())
 
     /** Null finché si guarda il mese in corso, così il primo del mese si passa da soli al nuovo. */
     private val chosenPeriod = MutableStateFlow<Period?>(null)
@@ -77,27 +93,36 @@ class TrackerViewModel(private val repository: ExpenseRepository) : ViewModel() 
     private val _deleted = MutableStateFlow<ExpenseEntity?>(null)
     val deleted: StateFlow<ExpenseEntity?> = _deleted.asStateFlow()
 
-    val state: StateFlow<UiState> = combine(today, chosenPeriod) { now, chosen -> now to (chosen ?: Period(now)) }
+    val state: StateFlow<UiState> = combine(today, chosenPeriod) { now, chosen ->
+        now to (chosen ?: Period(YearMonth.from(now)))
+    }
         .flatMapLatest { (now, period) ->
             // Dal dicembre prima, per confrontare gennaio con il mese precedente.
             val from = if (period.month == null) YearMonth.of(period.year - 1, 1) else YearMonth.of(period.year - 1, 12)
-            combine(
+            val loading = combine(
                 repository.observeExpenses(from.startMillis(), YearMonth.of(period.year + 1, 1).startMillis()),
+                repository.observeSpending(averagesStart(period).startMillis(), period.end.plusMonths(1).startMillis()),
+                ::Pair,
+            )
+            combine(
+                loading,
                 repository.observeCategories(),
                 repository.observeSkipped(),
                 repository.observeLastReceived(),
                 repository.observeDoubts(),
-            ) { loaded, categories, skipped, lastReceived, doubts ->
+            ) { (loaded, spending), categories, skipped, lastReceived, doubts ->
                 val tree = CategoryTree(categories)
                 val start = period.start.startMillis()
                 val end = period.end.plusMonths(1).startMillis()
                 UiState(
-                    today = now,
+                    date = now,
                     period = period,
                     tree = tree,
                     yearExpenses = loaded,
                     expenses = loaded.filter { it.occurredAtMillis in start until end },
                     insights = computeInsights(loaded, tree, period),
+                    spending = spending,
+                    averages = computeAverages(spending, tree, period, now),
                     skipped = skipped,
                     lastReceivedMillis = lastReceived,
                     doubts = doubts,
@@ -108,9 +133,13 @@ class TrackerViewModel(private val repository: ExpenseRepository) : ViewModel() 
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
-    /** Da chiamare quando l'app torna visibile: nel frattempo può essere cambiato il mese. */
+    /** Letto solo mentre la sua pagina è aperta. Null finché il database non ha risposto. */
+    val extraordinary: StateFlow<List<ExpenseEntity>?> = repository.observeExtraordinary()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Da chiamare quando l'app torna visibile: nel frattempo può essere cambiato il giorno. */
     fun refresh() {
-        today.value = YearMonth.now()
+        today.value = LocalDate.now()
         viewModelScope.launch {
             try {
                 repository.deleteOldTexts(System.currentTimeMillis())
@@ -122,7 +151,7 @@ class TrackerViewModel(private val repository: ExpenseRepository) : ViewModel() 
     }
 
     fun showPeriod(period: Period) {
-        val now = today.value
+        val now = YearMonth.from(today.value)
         chosenPeriod.value = period.takeIf { it != Period(now) && it.start <= now }
     }
 

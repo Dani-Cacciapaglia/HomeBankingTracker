@@ -51,6 +51,7 @@ fun PeriodScreen(
     state: UiState,
     onChange: (Period) -> Unit,
     title: @Composable () -> Unit = {},
+    menu: @Composable () -> Unit = {},
     shortcuts: @Composable () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(16.dp),
@@ -59,7 +60,10 @@ fun PeriodScreen(
     Column(Modifier.fillMaxSize().swipeToChange(state.period, state.today, onChange)) {
         Column(Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
             title()
-            PeriodBar(state.period, state.today, onChange)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PeriodBar(state.period, state.today, onChange, Modifier.weight(1f))
+                menu()
+            }
         }
         shortcuts()
         LazyColumn(Modifier.fillMaxSize(), listState, screenPadding, verticalArrangement = verticalArrangement) {
@@ -70,10 +74,10 @@ fun PeriodScreen(
 
 /** Periodo mostrato, con le frecce per spostarsi di uno e il tocco per scegliere mese e anno. */
 @Composable
-fun PeriodBar(period: Period, today: YearMonth, onChange: (Period) -> Unit) {
+fun PeriodBar(period: Period, today: YearMonth, onChange: (Period) -> Unit, modifier: Modifier = Modifier) {
     var picking by rememberSaveable { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth(),
+        modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
