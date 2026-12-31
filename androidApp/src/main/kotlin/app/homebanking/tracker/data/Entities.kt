@@ -54,6 +54,16 @@ data class ExpenseEntity(
     val status: ExpenseStatus,
     /** Corretta a mano: una notifica successiva può confermarla, ma non riscriverne i dati. */
     @ColumnInfo(defaultValue = "0") val edited: Boolean = false,
+    /** Fuori dall'ordinario, come una vacanza o una riparazione: conta nei totali ma non nelle medie. */
+    @ColumnInfo(defaultValue = "0") val extraordinary: Boolean = false,
+)
+
+/** Spesa ridotta a ciò che serve per le medie, che ne leggono molti mesi alla volta. */
+data class Spending(
+    val occurredAtMillis: Long,
+    val amountCents: Long,
+    val categoryId: String,
+    val extraordinary: Boolean = false,
 )
 
 /** Quante spese aspettano una risposta e quando è avvenuta la più recente. */

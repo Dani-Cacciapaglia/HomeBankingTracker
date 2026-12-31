@@ -28,6 +28,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -207,11 +208,20 @@ fun MonthBars(
     lastMonth: Int,
     color: Color,
     onSelect: (Int) -> Unit,
+    /** Parte di ogni mese da distinguere, perché fuori dalle medie. */
+    extraordinary: List<Long>,
+    /** Media mensile, segnata con una linea. */
+    average: Long?,
 ) {
-    val largest = months.max().coerceAtLeast(1)
+    val largest = maxOf(months.max(), average ?: 0, 1)
+    val lineColor = MaterialTheme.colorScheme.onSurface
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            "Mese più alto: ${formatEuro(months.max())}",
+            listOfNotNull(
+                "Mese più alto: ${formatEuro(months.max())}",
+                average?.let { "Linea: media ${formatEuro(it)}" },
+                "In grigio: straordinarie".takeIf { extraordinary.any { it > 0 } },
+            ).joinToString("\n"),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -232,18 +242,44 @@ fun MonthBars(
                         },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 4.dp), Alignment.BottomCenter) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .drawWithContent {
+                                drawContent()
+                                // Ogni colonna disegna il suo tratto: accostati formano una linea sola.
+                                if (average != null && average > 0) {
+                                    val y = size.height * (1 - average.toFloat() / largest)
+                                    drawLine(lineColor, Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx())
+                                }
+                            }
+                            .padding(horizontal = 4.dp),
+                        Alignment.BottomCenter,
+                    ) {
                         if (cents > 0) {
-                            Spacer(
+                            // Con un mese scelto gli altri restano come sfondo per il confronto.
+                            val alpha = if (selected || selectedMonth == null) 1f else 0.45f
+                            val apart = extraordinary[index]
+                            Column(
                                 Modifier
                                     .fillMaxWidth()
                                     .fillMaxHeight((cents.toFloat() / largest).coerceAtLeast(0.02f))
-                                    .background(
-                                        // Con un mese scelto gli altri restano come sfondo per il confronto.
-                                        if (selected || selectedMonth == null) color else color.copy(alpha = 0.45f),
-                                        RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp),
-                                    ),
-                            )
+                                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)),
+                            ) {
+                                if (apart > 0) {
+                                    Spacer(
+                                        Modifier.fillMaxWidth().weight(apart.toFloat())
+                                            .background(neutralCategoryColor.copy(alpha = alpha)),
+                                    )
+                                }
+                                if (cents > apart) {
+                                    Spacer(
+                                        Modifier.fillMaxWidth().weight((cents - apart).toFloat())
+                                            .background(color.copy(alpha = alpha)),
+                                    )
+                                }
+                            }
                         }
                     }
                     Spacer(

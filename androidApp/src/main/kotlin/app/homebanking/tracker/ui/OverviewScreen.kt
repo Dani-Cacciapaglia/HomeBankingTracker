@@ -68,6 +68,7 @@ fun OverviewScreen(
                 onSelect = onOpenArea,
             )
         }
+        item { AveragesPanel(state.averages, state.period) }
         item {
             Panel(title = stringResource(R.string.trend_title, state.period.year)) {
                 MonthBars(
@@ -77,6 +78,8 @@ fun OverviewScreen(
                     lastMonth = if (state.period.year < state.today.year) 12 else state.today.monthValue,
                     color = MaterialTheme.colorScheme.primary,
                     onSelect = { onChangePeriod(Period(state.period.year, it)) },
+                    extraordinary = state.insights.extraordinaryMonths,
+                    average = state.averages.monthly,
                 )
             }
         }

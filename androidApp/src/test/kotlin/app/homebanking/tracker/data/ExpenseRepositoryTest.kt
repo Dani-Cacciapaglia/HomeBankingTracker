@@ -100,6 +100,18 @@ class ExpenseRepositoryTest {
     }
 
     @Test
+    fun extraordinaryFlagIsKept() = runBlocking {
+        wallet("Hotel Mare", "300,00", 0)
+        repository.save(expenses().single().toDraft().copy(extraordinary = true))
+        // La conferma della banca non deve togliere la scelta.
+        bank("HOTEL MARE", "300,00", 1)
+
+        assertTrue(expenses().single().extraordinary)
+        val spending = repository.observeSpending(0, Long.MAX_VALUE).first().single()
+        assertEquals(Spending(0, 30_000, "LEISURE_TRAVEL", extraordinary = true), spending)
+    }
+
+    @Test
     fun doubtsAreCountedInEveryMonth() = runBlocking {
         assertEquals(Doubts(), repository.observeDoubts().first())
         wallet("Mario Rossi", "10,00", 0)

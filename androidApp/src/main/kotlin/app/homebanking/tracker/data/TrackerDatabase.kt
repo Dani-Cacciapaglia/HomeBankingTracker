@@ -92,6 +92,15 @@ interface TrackerDao {
     )
     fun observeExpenses(fromMillis: Long, toMillis: Long): Flow<List<ExpenseEntity>>
 
+    @Query(
+        """
+        SELECT occurredAtMillis, amountCents, category AS categoryId, extraordinary FROM expenses
+        WHERE occurredAtMillis >= :fromMillis AND occurredAtMillis < :toMillis
+          AND status = 'CONFIRMED' AND currency = 'EUR'
+        """,
+    )
+    fun observeSpending(fromMillis: Long, toMillis: Long): Flow<List<Spending>>
+
     /** Le spese dubbie di qualsiasi mese: fuori dal totale, non devono passare inosservate. */
     @Query("SELECT COUNT(*) AS count, MAX(occurredAtMillis) AS latestMillis FROM expenses WHERE status = 'DOUBTFUL'")
     fun observeDoubts(): Flow<Doubts>
@@ -137,11 +146,12 @@ interface TrackerDao {
         CategoryRuleEntity::class,
         CategoryEntity::class,
     ],
-    version = 3,
+    version = 4,
     // Room ricava l'aggiornamento confrontando gli schemi salvati in androidApp/schemas.
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3, spec = AddDefaultCategories::class),
+        AutoMigration(from = 3, to = 4),
     ],
 )
 abstract class TrackerDatabase : RoomDatabase() {

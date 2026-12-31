@@ -145,6 +145,14 @@ fun ExpenseRow(
             }
             Text(Money(expense.amountCents, expense.currency).format(), style = MaterialTheme.typography.titleMedium)
         }
+        if (expense.extraordinary) {
+            Text(
+                stringResource(R.string.extraordinary_mark),
+                Modifier.padding(start = 52.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         if (expense.status == ExpenseStatus.DOUBTFUL) {
             Column(Modifier.padding(start = 52.dp)) {
                 Text(

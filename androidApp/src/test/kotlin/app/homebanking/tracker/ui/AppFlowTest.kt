@@ -127,6 +127,50 @@ class AppFlowTest {
         waitFor("Marzo $year")
     }
 
+    /** Dieci euro al giorno da tre settimane, più quaranta oggi. */
+    private fun addThreeWeeks() = runBlocking {
+        val repository = (compose.activity.application as TrackerApp).repository
+        val now = System.currentTimeMillis()
+        (0L..20L).forEach { days ->
+            repository.save(
+                ExpenseDraft(
+                    amountCents = 1000,
+                    merchant = "Bar $days",
+                    categoryId = null,
+                    occurredAtMillis = now - days * 24 * 60 * 60 * 1000,
+                ),
+            )
+        }
+        repository.save(ExpenseDraft(amountCents = 4000, merchant = "Gommista", categoryId = null, occurredAtMillis = now))
+    }
+
+    @Test
+    fun openTheTrendWindow() {
+        addThreeWeeks()
+        waitForExpense("Oggi")
+        compose.onNodeWithText("Oggi").performClick()
+        waitFor("400% sopra la media")
+    }
+
+    @Test
+    fun extraordinaryExpenseLeavesTheAverages() {
+        addThreeWeeks()
+        compose.onNodeWithText("Spese").performClick()
+        waitFor("Gommista")
+        compose.onNodeWithText("Gommista").performClick()
+        waitFor("Modifica spesa")
+        tap("Spesa straordinaria")
+        tap("Salva")
+        waitFor("Straordinaria, fuori dalle medie")
+
+        compose.onNodeWithText("Riepilogo").performClick()
+        waitForExpense("Oggi")
+        compose.onNodeWithText("Oggi").performClick()
+        waitFor("Straordinarie escluse")
+        // Senza i quaranta euro la giornata è come le altre.
+        compose.onNodeWithText("In linea con la media").assertExists()
+    }
+
     @Test
     fun jumpToADay() {
         val repository = (compose.activity.application as TrackerApp).repository
