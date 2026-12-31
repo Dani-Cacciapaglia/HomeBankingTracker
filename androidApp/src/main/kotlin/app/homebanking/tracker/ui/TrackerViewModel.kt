@@ -60,8 +60,18 @@ sealed interface Screen {
 
     data object Skipped : Screen
 
-    /** @property expense spesa da correggere, null se è nuova. */
-    data class Editor(val expense: ExpenseEntity?, val notifications: List<RawNotificationEntity>) : Screen
+    /** Registro delle spese straordinarie. */
+    data object Extraordinary : Screen
+
+    /**
+     * @property expense spesa da correggere, null se è nuova.
+     * @property extraordinary se una spesa nuova nasce già straordinaria.
+     */
+    data class Editor(
+        val expense: ExpenseEntity?,
+        val notifications: List<RawNotificationEntity>,
+        val extraordinary: Boolean = false,
+    ) : Screen
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -122,6 +132,10 @@ class TrackerViewModel(private val repository: ExpenseRepository) : ViewModel() 
         // I conti si fanno fuori dal thread che disegna, così lo scorrimento resta fluido.
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
+
+    /** Letto solo mentre la sua pagina è aperta. Null finché il database non ha risposto. */
+    val extraordinary: StateFlow<List<ExpenseEntity>?> = repository.observeExtraordinary()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Da chiamare quando l'app torna visibile: nel frattempo può essere cambiato il giorno. */
     fun refresh() {

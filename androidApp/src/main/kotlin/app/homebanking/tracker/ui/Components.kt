@@ -13,12 +13,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,6 +90,36 @@ fun Notice(
     }
 }
 
+/** Ciò che si consulta di rado sta qui, dietro ai tre puntini. */
+@Composable
+fun MoreMenu(onOpenExtraordinary: () -> Unit, onOpenSkipped: () -> Unit) {
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { isOpen = true }) {
+            Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more))
+        }
+        DropdownMenu(
+            expanded = isOpen,
+            onDismissRequest = { isOpen = false },
+            shape = MaterialTheme.shapes.medium,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        ) {
+            listOf(
+                R.string.extraordinary_title to onOpenExtraordinary,
+                R.string.skipped_title to onOpenSkipped,
+            ).forEach { (label, open) ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(label)) },
+                    onClick = {
+                        isOpen = false
+                        open()
+                    },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun BackHeader(title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -116,6 +152,8 @@ fun ExpenseRow(
     onResolveDoubt: (String, Boolean) -> Unit,
     /** Dove l'elenco non è diviso per giorno serve anche la data. */
     showDate: Boolean = false,
+    /** Nel registro delle straordinarie lo sono tutte: ripeterlo non serve. */
+    showExtraordinary: Boolean = true,
 ) {
     Column(
         Modifier
@@ -145,7 +183,7 @@ fun ExpenseRow(
             }
             Text(Money(expense.amountCents, expense.currency).format(), style = MaterialTheme.typography.titleMedium)
         }
-        if (expense.extraordinary) {
+        if (expense.extraordinary && showExtraordinary) {
             Text(
                 stringResource(R.string.extraordinary_mark),
                 Modifier.padding(start = 52.dp),

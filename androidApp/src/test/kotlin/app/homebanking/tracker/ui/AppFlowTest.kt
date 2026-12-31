@@ -161,7 +161,7 @@ class AppFlowTest {
         waitFor("Modifica spesa")
         tap("Spesa straordinaria")
         tap("Salva")
-        waitFor("Straordinaria, fuori dalle medie")
+        waitFor("Straordinaria")
 
         compose.onNodeWithText("Riepilogo").performClick()
         waitForExpense("Oggi")
@@ -169,6 +169,25 @@ class AppFlowTest {
         waitFor("Straordinarie escluse")
         // Senza i quaranta euro la giornata è come le altre.
         compose.onNodeWithText("In linea con la media").assertExists()
+    }
+
+    @Test
+    fun extraordinaryExpensesHaveTheirOwnPage() {
+        compose.onNodeWithContentDescription("Altro").performClick()
+        waitFor("Spese straordinarie")
+        compose.onNodeWithText("Spese straordinarie").performClick()
+        waitFor("Non ce ne sono ancora.")
+
+        // Aggiunta da qui, la spesa nasce già straordinaria.
+        compose.onNodeWithContentDescription("Aggiungi spesa").performClick()
+        waitFor("Nuova spesa")
+        compose.onNodeWithText("Importo in EUR").performTextInput("350")
+        compose.onNodeWithText("Negozio o descrizione").performTextInput("Gommista")
+        tap("Salva")
+        // L'anno è scritto solo nel registro: aspettarlo garantisce che la scheda si sia chiusa.
+        waitFor(YearMonth.now().year.toString())
+        compose.onNodeWithText("Gommista").assertExists()
+        compose.onNodeWithText("Non ce ne sono ancora.").assertDoesNotExist()
     }
 
     @Test

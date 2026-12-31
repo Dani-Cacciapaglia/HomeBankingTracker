@@ -33,6 +33,8 @@ fun ExpensesScreen(
     onChangePeriod: (Period) -> Unit,
     onEdit: (ExpenseEntity) -> Unit,
     onResolveDoubt: (String, Boolean) -> Unit,
+    onOpenSkipped: () -> Unit,
+    onOpenExtraordinary: () -> Unit,
 ) {
     val days = remember(state.expenses) { state.expenses.groupBy { it.occurredAtMillis.toLocalDate() } }
     // Ogni giorno occupa la riga con la data più le sue spese: da qui la posizione a cui scorrere.
@@ -50,6 +52,7 @@ fun ExpensesScreen(
     PeriodScreen(
         state = state,
         onChange = onChangePeriod,
+        menu = { MoreMenu(onOpenExtraordinary, onOpenSkipped) },
         shortcuts = {
             if (state.period.month != null && days.size > 1) {
                 DayStrip(positions.keys.toList(), visibleDay) { day ->

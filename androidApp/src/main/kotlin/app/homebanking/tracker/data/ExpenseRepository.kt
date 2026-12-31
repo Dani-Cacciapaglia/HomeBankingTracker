@@ -178,6 +178,9 @@ class ExpenseRepository(private val database: TrackerDatabase) {
     fun observeExpenses(fromMillis: Long, toMillis: Long): Flow<List<ExpenseEntity>> =
         dao.observeExpenses(fromMillis, toMillis)
 
+    /** Spese straordinarie di sempre, dalla più recente. */
+    fun observeExtraordinary(): Flow<List<ExpenseEntity>> = dao.observeExtraordinary()
+
     /** Spese in euro confermate, per calcolare le medie. */
     fun observeSpending(fromMillis: Long, toMillis: Long): Flow<List<Spending>> =
         dao.observeSpending(fromMillis, toMillis)

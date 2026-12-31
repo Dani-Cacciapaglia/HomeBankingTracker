@@ -137,5 +137,9 @@
     </plurals>
     <string name="extraordinary">Spesa straordinaria</string>
     <string name="extraordinary_help">Resta nei totali, ma non conta nelle medie.</string>
-    <string name="extraordinary_mark">Straordinaria, fuori dalle medie</string>
+    <string name="extraordinary_mark">Straordinaria</string>
+    <string name="more">Altro</string>
+    <string name="extraordinary_title">Spese straordinarie</string>
+    <string name="extraordinary_intro">Contano nei totali del mese, ma non nelle medie. Per aggiungerne una tocca +, oppure apri una spesa già registrata e attiva «Spesa straordinaria».</string>
+    <string name="extraordinary_empty">Non ce ne sono ancora.</string>
 </resources>

@@ -30,10 +30,11 @@ fun OverviewScreen(
     onChangePeriod: (Period) -> Unit,
     onOpenArea: (String) -> Unit,
     onOpenSkipped: () -> Unit,
+    onOpenExtraordinary: () -> Unit,
     onOpenDoubts: () -> Unit,
 ) {
     val doubtful = state.doubts.count
-    PeriodScreen(state, onChangePeriod) {
+    PeriodScreen(state, onChangePeriod, menu = { MoreMenu(onOpenExtraordinary, onOpenSkipped) }) {
         if (!hasNotificationAccess) {
             item {
                 Notice(stringResource(R.string.access_title), stringResource(R.string.access_body)) {

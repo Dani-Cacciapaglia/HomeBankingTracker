@@ -79,7 +79,7 @@ fun EditorScreen(
     var merchant by rememberSaveable { mutableStateOf(expense?.merchant.orEmpty()) }
     var categoryId by rememberSaveable { mutableStateOf(expense?.categoryId) }
     var applyToMerchant by rememberSaveable { mutableStateOf(true) }
-    var extraordinary by rememberSaveable { mutableStateOf(expense?.extraordinary ?: false) }
+    var extraordinary by rememberSaveable { mutableStateOf(expense?.extraordinary ?: editor.extraordinary) }
     var dateTime by rememberSaveable {
         mutableLongStateOf(expense?.occurredAtMillis ?: notification?.postedAtMillis ?: System.currentTimeMillis())
     }

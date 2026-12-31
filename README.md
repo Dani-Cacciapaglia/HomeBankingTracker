@@ -21,6 +21,7 @@ a un server di casa.
   sopra o sotto. Toccandola compare la percentuale. A metà mese il confronto è con la spesa abituale fino a
   quel giorno. La prima media arriva dopo una settimana di uso.
 - **Spese straordinarie:** una vacanza o una riparazione si può escludere dalle medie; nei totali resta.
+  L'elenco completo, anno per anno, è nel menu con i tre puntini.
 - **Cambiare periodo:** frecce, scorrimento laterale, una colonna dell'andamento annuale oppure un tocco sul
   titolo per scegliere qualunque mese o un anno intero. In *Spese* i giorni in alto portano a quella data.
 - **Categorie:** se ne creano, rinominano, spostano ed eliminano a piacere, su due livelli. Eliminandone una

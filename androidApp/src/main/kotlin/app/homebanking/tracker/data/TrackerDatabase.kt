@@ -101,6 +101,9 @@ interface TrackerDao {
     )
     fun observeSpending(fromMillis: Long, toMillis: Long): Flow<List<Spending>>
 
+    @Query("SELECT * FROM expenses WHERE extraordinary AND status != 'DISCARDED' ORDER BY occurredAtMillis DESC")
+    fun observeExtraordinary(): Flow<List<ExpenseEntity>>
+
     /** Le spese dubbie di qualsiasi mese: fuori dal totale, non devono passare inosservate. */
     @Query("SELECT COUNT(*) AS count, MAX(occurredAtMillis) AS latestMillis FROM expenses WHERE status = 'DOUBTFUL'")
     fun observeDoubts(): Flow<Doubts>
