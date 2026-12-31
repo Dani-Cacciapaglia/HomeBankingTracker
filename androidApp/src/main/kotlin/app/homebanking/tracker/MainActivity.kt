@@ -3,72 +3,43 @@ package app.homebanking.tracker
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.homebanking.tracker.capture.PaymentListenerService
-import app.homebanking.tracker.ui.EditorScreen
-import app.homebanking.tracker.ui.HomeScreen
-import app.homebanking.tracker.ui.HomeViewModel
-import app.homebanking.tracker.ui.Screen
-import app.homebanking.tracker.ui.SkippedScreen
+import app.homebanking.tracker.ui.TrackerScreen
+import app.homebanking.tracker.ui.TrackerTheme
+import app.homebanking.tracker.ui.TrackerViewModel
 
 class MainActivity : ComponentActivity() {
-    private val viewModel: HomeViewModel by viewModels { HomeViewModel.Factory }
+    private val viewModel: TrackerViewModel by viewModels { TrackerViewModel.Factory }
     private var hasNotificationAccess by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Icone chiare nelle barre di sistema, perché l'app è sempre scura.
+        val transparent = SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = transparent, navigationBarStyle = transparent)
+        val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         setContent {
-            MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                val state by viewModel.state.collectAsStateWithLifecycle()
-                val deleted by viewModel.deleted.collectAsStateWithLifecycle()
-                val screen by viewModel.screen.collectAsStateWithLifecycle()
-
-                BackHandler(enabled = screen != Screen.Home, onBack = viewModel::goBack)
-                when (val current = screen) {
-                    Screen.Home -> HomeScreen(
-                        state = state,
-                        hasNotificationAccess = hasNotificationAccess,
-                        deleted = deleted,
-                        onOpenAccessSettings = {
-                            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                        },
-                        onShowMonth = viewModel::showMonth,
-                        onOpenSkipped = viewModel::openSkipped,
-                        onAdd = viewModel::openNewExpense,
-                        onEdit = viewModel::openExpense,
-                        onResolveDoubt = viewModel::resolveDoubt,
-                        onUndoDelete = viewModel::undoDelete,
-                        onDeleteSeen = viewModel::forgetDeleted,
-                    )
-                    Screen.Skipped -> SkippedScreen(
-                        notifications = state.skipped,
-                        onBack = viewModel::goBack,
-                        onCreateExpense = viewModel::openNotification,
-                        onDismiss = viewModel::dismissNotification,
-                    )
-                    is Screen.Editor -> EditorScreen(
-                        editor = current,
-                        onBack = viewModel::goBack,
-                        onSave = viewModel::save,
-                        onDelete = viewModel::delete,
-                    )
-                }
+            TrackerTheme {
+                TrackerScreen(
+                    viewModel = viewModel,
+                    hasNotificationAccess = hasNotificationAccess,
+                    version = version,
+                    onOpenAccessSettings = {
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    },
+                )
             }
         }
     }

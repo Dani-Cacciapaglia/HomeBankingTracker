@@ -31,6 +31,7 @@ object MoneyParser {
     // Con lo spazio normale "1 234,56 €" può essere un importo solo oppure un numero seguito da
     // un importo ("BAR 24 100,00 €"): non si può sapere, quindi non si indovina.
     private val shortNumberBefore = Regex("""(?<!\d)\d{1,3} $""")
+    private val plainNumber = Regex("""\d{4,}""")
     private val threeDigitsFirst = Regex("""^\d{3}(?!\d)""")
 
     /**
@@ -55,7 +56,7 @@ object MoneyParser {
      */
     internal fun removeAmounts(text: String): String = amount.replace(text) { match ->
         val number = match.groupValues[2].ifEmpty { match.groupValues[3] }
-        if (Regex("""\d{4,}""").matches(number)) match.value else " # "
+        if (plainNumber.matches(number)) match.value else " # "
     }
 
     private fun isAmbiguous(text: String, match: MatchResult): Boolean =

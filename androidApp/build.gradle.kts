@@ -13,11 +13,17 @@ android {
         applicationId = "app.homebanking.tracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     buildTypes {
+        release {
+            // Toglie codice e risorse non usati: l'app occupa molto meno spazio.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
         debug {
             // Un'app separata: le prove da Android Studio non toccano i dati veri.
             applicationIdSuffix = ".debug"

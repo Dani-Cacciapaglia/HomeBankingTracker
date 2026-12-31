@@ -4,7 +4,6 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import app.homebanking.tracker.core.Category
 import app.homebanking.tracker.core.SkipReason
 import app.homebanking.tracker.core.Source
 
@@ -51,15 +50,30 @@ data class ExpenseEntity(
     val merchant: String?,
     val merchantKey: String?,
     val cardLast4: String?,
-    val category: Category,
+    @ColumnInfo(name = "category") val categoryId: String,
     val status: ExpenseStatus,
     /** Corretta a mano: una notifica successiva può confermarla, ma non riscriverne i dati. */
     @ColumnInfo(defaultValue = "0") val edited: Boolean = false,
 )
 
+/** Quante spese aspettano una risposta e quando è avvenuta la più recente. */
+data class Doubts(val count: Int = 0, val latestMillis: Long? = null)
+
 /** Categoria scelta a mano per un negozio: vale anche per i pagamenti futuri. */
 @Entity(tableName = "category_rules")
 data class CategoryRuleEntity(
     @PrimaryKey val merchantKey: String,
-    val category: Category,
+    @ColumnInfo(name = "category") val categoryId: String,
+)
+
+/** Macroarea (senza [parentId]) o sua sottocategoria. I livelli sono solo due. */
+@Entity(tableName = "categories")
+data class CategoryEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val parentId: String?,
+    /** Posizione nella tavolozza; per le sottocategorie conta quello della macroarea. */
+    val color: Int,
+    /** Ordine di creazione, usato negli elenchi. */
+    val position: Int,
 )

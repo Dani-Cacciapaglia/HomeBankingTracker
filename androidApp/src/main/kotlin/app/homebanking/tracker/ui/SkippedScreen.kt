@@ -6,19 +6,13 @@ import android.content.Context
 import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -35,32 +29,24 @@ fun SkippedScreen(
     onCreateExpense: (RawNotificationEntity) -> Unit,
     onDismiss: (Long) -> Unit,
 ) {
-    Scaffold { insets ->
-        LazyColumn(
-            modifier = Modifier.padding(insets),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
-                Text(stringResource(R.string.skipped_title), style = MaterialTheme.typography.headlineSmall)
-                Text(stringResource(if (notifications.isEmpty()) R.string.skipped_empty else R.string.skipped_help))
-            }
-            items(notifications, key = { it.id }) { notification ->
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        notification.skipReason?.let {
-                            Text(stringResource(it.label()), style = MaterialTheme.typography.titleSmall)
-                        }
-                        NotificationText(notification)
-                        Row {
-                            TextButton(onClick = { onCreateExpense(notification) }) {
-                                Text(stringResource(R.string.create_expense))
-                            }
-                            TextButton(onClick = { onDismiss(notification.id) }) {
-                                Text(stringResource(R.string.dismiss))
-                            }
-                        }
+    LazyColumn(contentPadding = screenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            BackHeader(stringResource(R.string.skipped_title), onBack)
+            Text(
+                stringResource(if (notifications.isEmpty()) R.string.skipped_empty else R.string.skipped_help),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        items(notifications, key = { it.id }) { notification ->
+            Panel(title = notification.skipReason?.let { stringResource(it.label()) }) {
+                NotificationText(notification)
+                Row {
+                    TextButton(onClick = { onCreateExpense(notification) }) {
+                        Text(stringResource(R.string.create_expense))
+                    }
+                    TextButton(onClick = { onDismiss(notification.id) }) {
+                        Text(stringResource(R.string.dismiss))
                     }
                 }
             }

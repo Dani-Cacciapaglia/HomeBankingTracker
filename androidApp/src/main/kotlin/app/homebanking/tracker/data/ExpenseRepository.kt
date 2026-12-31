@@ -1,8 +1,8 @@
 package app.homebanking.tracker.data
 
 import androidx.room.withTransaction
-import app.homebanking.tracker.core.Category
 import app.homebanking.tracker.core.Categorizer
+import app.homebanking.tracker.core.DefaultCategories
 import app.homebanking.tracker.core.DuplicateDetector
 import app.homebanking.tracker.core.ExpenseCandidate
 import app.homebanking.tracker.core.Match
@@ -23,16 +23,18 @@ import kotlinx.coroutines.flow.Flow
  *
  * @property expenseId spesa da correggere, null se è nuova.
  * @property rawNotificationId notifica non riconosciuta da cui nasce, se c'è.
- * @property category null per lasciarla scegliere alle regole.
+ * @property categoryId null per lasciarla scegliere alle regole.
+ * @property applyToMerchant se la categoria scelta vale per tutte le spese dello stesso negozio.
  */
 data class ExpenseDraft(
     val expenseId: String? = null,
     val rawNotificationId: Long? = null,
     val amountCents: Long,
     val merchant: String?,
-    val category: Category?,
+    val categoryId: String?,
     val occurredAtMillis: Long,
     val currency: String = "EUR",
+    val applyToMerchant: Boolean = true,
 )
 
 /** Collega la logica condivisa al database. */
@@ -84,7 +86,7 @@ class ExpenseRepository(private val database: TrackerDatabase) {
                     existing.copy(
                         merchant = payment.merchant,
                         merchantKey = payment.merchant?.let(MerchantName::key),
-                        category = categorize(payment.merchant),
+                        categoryId = categorize(payment.merchant),
                     ),
                 )
             }
@@ -104,7 +106,7 @@ class ExpenseRepository(private val database: TrackerDatabase) {
             merchant = payment.merchant,
             merchantKey = payment.merchant?.let(MerchantName::key),
             cardLast4 = payment.cardLast4,
-            category = categorize(payment.merchant),
+            categoryId = categorize(payment.merchant),
             status = if (doubtful) ExpenseStatus.DOUBTFUL else ExpenseStatus.CONFIRMED,
         )
         dao.insertExpense(expense)
@@ -124,14 +126,60 @@ class ExpenseRepository(private val database: TrackerDatabase) {
             .filterNot { it.source != incoming.source && incoming.source in dao.sourcesOf(it.id) }
             .sortedBy { abs(it.occurredAtMillis - incoming.occurredAtMillis) }
 
-    private suspend fun categorize(merchant: String?): Category =
-        Categorizer(dao.rules().associate { it.merchantKey to it.category }).categorize(merchant)
+    private suspend fun categorize(merchant: String?): String = Categorizer(
+        learned = dao.rules().associate { it.merchantKey to it.categoryId },
+        available = dao.categories().mapTo(mutableSetOf()) { it.id },
+    ).categorize(merchant)
+
+    fun observeCategories(): Flow<List<CategoryEntity>> = dao.observeCategories()
+
+    /**
+     * Crea una categoria, o la modifica se [id] esiste già.
+     *
+     * @param parentId macroarea, null per crearne una nuova.
+     * @return l'id, per poterla selezionare subito.
+     */
+    suspend fun saveCategory(id: String?, name: String, parentId: String?, color: Int): String =
+        database.withTransaction {
+            val existing = dao.categories()
+            val previous = existing.find { it.id == id }
+            // Una macroarea con dentro altre categorie non può finire dentro un'altra: i livelli sono due.
+            val parent = existing.find { it.id == parentId && it.parentId == null && it.id != previous?.id }
+                ?.takeUnless { existing.any { child -> child.parentId == previous?.id && previous != null } }
+            val category = CategoryEntity(
+                id = previous?.id ?: UUID.randomUUID().toString(),
+                name = name.trim(),
+                parentId = parent?.id,
+                color = parent?.color ?: color,
+                position = previous?.position ?: ((existing.maxOfOrNull { it.position } ?: 0) + 1),
+            )
+            dao.saveCategory(category)
+            category.id
+        }
+
+    /**
+     * Elimina una categoria senza perdere spese: quelle di una sottocategoria passano alla sua
+     * macroarea, quelle di una macroarea tornano da classificare.
+     */
+    suspend fun deleteCategory(id: String) = database.withTransaction {
+        val existing = dao.categories()
+        val category = existing.find { it.id == id }
+        if (category == null || id == DefaultCategories.OTHER) return@withTransaction
+
+        val removed = existing.filter { it.id == id || it.parentId == id }.map { it.id }
+        dao.moveExpenses(removed, category.parentId ?: DefaultCategories.OTHER)
+        // La scelta fatta per un negozio vale ancora se resta la macroarea, altrimenti si dimentica.
+        if (category.parentId != null) dao.moveRules(removed, category.parentId) else dao.deleteRules(removed)
+        dao.deleteCategories(removed)
+    }
 
     fun observeExpenses(fromMillis: Long, toMillis: Long): Flow<List<ExpenseEntity>> =
         dao.observeExpenses(fromMillis, toMillis)
 
     /** Notifiche delle app di pagamento che non sono diventate spese. */
     fun observeSkipped(): Flow<List<RawNotificationEntity>> = dao.observeSkipped()
+
+    fun observeDoubts(): Flow<Doubts> = dao.observeDoubts()
 
     /** Orario dell'ultima notifica ricevuta: se è troppo vecchio, qualcosa non sta funzionando. */
     fun observeLastReceived(): Flow<Long?> = dao.observeLastReceived()
@@ -141,6 +189,7 @@ class ExpenseRepository(private val database: TrackerDatabase) {
         val limit = nowMillis - TEXT_RETENTION_MILLIS
         dao.deleteSkippedBefore(limit)
         dao.eraseTextsBefore(limit)
+        dao.deleteRemainingTextsBefore(limit)
         dao.deleteDiscardedBefore(limit)
     }
 
@@ -161,7 +210,7 @@ class ExpenseRepository(private val database: TrackerDatabase) {
         val merchant = draft.merchant?.trim()?.ifEmpty { null }
         val merchantKey = merchant?.let(MerchantName::key)
         val previous = draft.expenseId?.let { dao.expense(it) }
-        val category = draft.category ?: categorize(merchant)
+        val categoryId = draft.categoryId ?: categorize(merchant)
 
         if (previous != null) {
             dao.updateExpense(
@@ -170,7 +219,7 @@ class ExpenseRepository(private val database: TrackerDatabase) {
                     occurredAtMillis = draft.occurredAtMillis,
                     merchant = merchant,
                     merchantKey = merchantKey,
-                    category = category,
+                    categoryId = categoryId,
                     edited = true,
                 ),
             )
@@ -186,7 +235,7 @@ class ExpenseRepository(private val database: TrackerDatabase) {
                 merchant = merchant,
                 merchantKey = merchantKey,
                 cardLast4 = null,
-                category = category,
+                categoryId = categoryId,
                 status = ExpenseStatus.CONFIRMED,
                 edited = true,
             )
@@ -194,9 +243,9 @@ class ExpenseRepository(private val database: TrackerDatabase) {
             raw?.let { dao.setRawOutcome(it.id, expenseId = expense.id, skipReason = null) }
         }
 
-        // Si ricorda solo una scelta esplicita, e per tutte le spese dello stesso negozio.
-        val chosen = draft.category
-        if (chosen != null && chosen != previous?.category && !merchantKey.isNullOrEmpty()) {
+        // Si ricorda solo una scelta esplicita. Per un acquisto insolito resta sulla singola spesa.
+        val chosen = draft.categoryId
+        if (draft.applyToMerchant && chosen != null && chosen != previous?.categoryId && !merchantKey.isNullOrEmpty()) {
             dao.saveRule(CategoryRuleEntity(merchantKey, chosen))
             dao.setCategoryForMerchant(merchantKey, chosen)
         }

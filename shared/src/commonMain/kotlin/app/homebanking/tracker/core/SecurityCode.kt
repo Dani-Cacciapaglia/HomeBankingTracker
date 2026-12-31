@@ -56,5 +56,6 @@ internal object SecurityCode {
 }
 
 /** Gli spazi speciali o ripetuti non devono far sfuggire una parola chiave. */
-internal fun normalizeSpaces(text: String): String =
-    text.replace(Regex("""[ \t\u00A0\u202F\u2007\u2009]+"""), " ")
+internal fun normalizeSpaces(text: String): String = text.replace(anySpaces, " ")
+
+private val anySpaces = Regex("""[ \t\u00A0\u202F\u2007\u2009]+""")

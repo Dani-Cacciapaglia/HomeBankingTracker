@@ -2,9 +2,12 @@ package app.homebanking.tracker.ui
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -15,6 +18,9 @@ import app.homebanking.tracker.MainActivity
 import app.homebanking.tracker.TrackerApp
 import app.homebanking.tracker.core.RawNotification
 import app.homebanking.tracker.core.Source
+import app.homebanking.tracker.data.ExpenseDraft
+import java.time.YearMonth
+import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -40,13 +46,15 @@ class AppFlowTest {
 
     @Test
     fun addCorrectAndDeleteAnExpense() {
-        compose.onNodeWithText("Aggiungi spesa").performClick()
+        compose.onNodeWithContentDescription("Aggiungi spesa").performClick()
         waitFor("Nuova spesa")
         compose.onNodeWithText("Salva").assertIsNotEnabled()
         compose.onNodeWithText("Importo in EUR").performTextInput("12,50")
         compose.onNodeWithText("Negozio o descrizione").performTextInput("Edicola Centrale")
         tap("Salva")
 
+        waitFor("Riepilogo")
+        compose.onNodeWithText("Spese").performClick()
         waitForExpense("Edicola Centrale")
         compose.onNodeWithText("Edicola Centrale").performClick()
         waitFor("Modifica spesa")
@@ -72,7 +80,7 @@ class AppFlowTest {
             )
         }
 
-        waitFor("1 notifica non registrata")
+        waitForExpense("1 notifica non registrata")
         compose.onNodeWithText("1 notifica non registrata").performClick()
         waitFor("Transazione POS eseguita")
         compose.onNodeWithText("Copia testo").performClick()
@@ -83,7 +91,63 @@ class AppFlowTest {
         tap("Salva")
 
         waitFor("Nessuna notifica da controllare.")
-        tap("Indietro")
+        compose.onNodeWithText("Spese").performClick()
         waitForExpense("Panificio")
+    }
+
+    @Test
+    fun createASubcategoryAndSeeItsDetail() {
+        compose.onNodeWithContentDescription("Aggiungi spesa").performClick()
+        waitFor("Nuova spesa")
+        compose.onNodeWithText("Importo in EUR").performTextInput("40")
+        compose.onNodeWithText("Negozio o descrizione").performTextInput("Zoo Shop")
+        tap("Casa")
+        waitFor("Dettaglio di Casa")
+        tap("Nuova")
+        waitFor("Nuova sottocategoria")
+        compose.onNodeWithText("Nome").performTextInput("Cane")
+        compose.onNode(hasText("Salva") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("Cane")
+        tap("Salva")
+
+        // Dal grafico generale alla macroarea, e lì la sottocategoria appena creata.
+        waitForExpense("Casa")
+        compose.onNodeWithText("Casa").performClick()
+        waitForExpense("Cane")
+        waitForExpense("Zoo Shop")
+    }
+
+    @Test
+    fun jumpToAnotherYearInAFewTaps() {
+        val year = YearMonth.now().year - 1
+        compose.onNodeWithContentDescription("Scegli mese e anno", useUnmergedTree = true).performClick()
+        waitFor("Tutto il ${year + 1}")
+        compose.onNodeWithContentDescription("Anno precedente").performClick()
+        compose.onNodeWithText("Marzo").performClick()
+        waitFor("Marzo $year")
+    }
+
+    @Test
+    fun jumpToADay() {
+        val repository = (compose.activity.application as TrackerApp).repository
+        val month = YearMonth.now().minusMonths(1)
+        fun millis(day: Int) = month.atDay(day).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        runBlocking {
+            repository.save(
+                ExpenseDraft(amountCents = 500, merchant = "Fioraio", categoryId = null, occurredAtMillis = millis(3)),
+            )
+            repeat(30) {
+                repository.save(
+                    ExpenseDraft(amountCents = 100, merchant = "Edicola", categoryId = null, occurredAtMillis = millis(20)),
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Periodo precedente").performClick()
+        compose.onNodeWithText("Spese").performClick()
+        val day = month.atDay(3).formatShort()
+        waitFor(day)
+        compose.onNodeWithText("Fioraio").assertDoesNotExist()
+        compose.onNodeWithText(day).performClick()
+        waitFor("Fioraio")
     }
 }
