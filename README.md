@@ -13,6 +13,16 @@ a un server di casa.
 
 `shared` non dipende da Android: si prova in pochi secondi e si può riusare su iPhone o su un server.
 
+## Cosa si può fare
+
+- **Riepilogo:** quanto si è speso, diviso per macroaree. Toccandone una si apre il suo grafico per
+  sottocategorie, con le spese sotto.
+- **Cambiare periodo:** frecce, scorrimento laterale, una colonna dell'andamento annuale oppure un tocco sul
+  titolo per scegliere qualunque mese o un anno intero. In *Spese* i giorni in alto portano a quella data.
+- **Categorie:** se ne creano, rinominano, spostano ed eliminano a piacere, su due livelli. Eliminandone una
+  le spese restano: passano alla macroarea oppure a *Da classificare*.
+- **Correggere una categoria:** un interruttore decide se vale per tutte le spese del negozio o solo per quella.
+
 ## Installare l'app sul telefono
 
 Per l'uso vero serve la versione *release*, firmata con una chiave personale. La versione di prova che
@@ -21,7 +31,9 @@ si avvia con **Run** è leggibile da un computer autorizzato al debug: usarla so
 1. In Android Studio: *Build > Generate Signed App Bundle or APK > APK*.
 2. La prima volta, creare la chiave con *Create new*. Salvarla **fuori dalla cartella del progetto** e
    tenerne una copia insieme alla password: senza, non si può più aggiornare l'app conservando i dati.
-3. Scegliere *release*, copiare l'APK sul telefono e aprirlo.
+3. Scegliere *release*. L'APK finisce in `androidApp/release/androidApp-release.apk`.
+   Play Protect può bloccare l'installazione dal telefono di app che leggono le notifiche: in quel caso si
+   installa dal computer con il comando di [Aggiornare l'app](#aggiornare-lapp).
 4. Nell'app, aprire le impostazioni e concedere l'accesso alle notifiche. Se la voce è bloccata:
    *Impostazioni > App > Home Banking Tracker > menu ⋮ > Consenti impostazioni con limitazioni*.
 5. Se la pagina dell'accesso permette di scegliere le app, lasciare solo Google Wallet e isybank.
@@ -31,6 +43,19 @@ Se sul telefono c'è un APK di prova scaricato in precedenza da GitHub, va disin
 firma e lo stesso nome interno. I suoi dati vanno persi.
 
 La versione di prova si installa come app separata, *Tracker (prova)*, e non tocca i dati di quella vera.
+
+### Aggiornare l'app
+
+**Non disinstallarla:** si perderebbero tutte le spese. La versione nuova prende il posto di quella vecchia.
+
+1. Creare l'APK *release* con la **stessa chiave** della prima volta.
+2. Attivare *Debug USB* sul telefono, collegarlo e, dalla cartella del progetto:
+   ```bash
+   adb install -r androidApp/release/androidApp-release.apk
+   ```
+3. Disattivare *Debug USB*.
+
+La versione installata è scritta in fondo alla schermata *Categorie*.
 
 ### Cosa vede e cosa conserva
 
@@ -63,7 +88,7 @@ adb shell appops set app.homebanking.tracker RECEIVE_SENSITIVE_NOTIFICATIONS def
 
 ### Se una spesa manca o è sbagliata
 
-- **Manca:** aprire *notifiche non registrate* dalla schermata principale. Ci finisce tutto ciò che non è
+- **Manca:** aprire *notifiche non registrate* in fondo al *Riepilogo*. Ci finisce tutto ciò che non è
   chiaramente una spesa. Da lì la si crea o si copia il testo.
 - **È sbagliata:** toccarla per correggerla. In fondo c'è la notifica originale, anche questa copiabile.
 

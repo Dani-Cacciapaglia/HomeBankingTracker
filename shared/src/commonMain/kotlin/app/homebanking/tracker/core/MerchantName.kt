@@ -7,6 +7,7 @@ object MerchantName {
     private val companySuffix =
         Regex("""\b(?:s\.?p\.?a|s\.?r\.?l\.?s?|s\.?n\.?c|s\.?a\.?s)\b\.?""", RegexOption.IGNORE_CASE)
     private val notLetterOrDigit = Regex("""[^\p{L}\p{N}]+""")
+    private val spaces = Regex(" +")
     private val storeNumber = Regex("""\b\d{3,}\b""")
 
     /** Chiave stabile da usare per ricordare la categoria di un negozio. */
@@ -16,7 +17,7 @@ object MerchantName {
         .replace(storeNumber, " ")
         .lowercase()
         .trim()
-        .replace(Regex(" +"), " ")
+        .replace(spaces, " ")
 
     /** True se un nome è l'inizio dell'altro, parola per parola. */
     fun areSimilar(a: String?, b: String?): Boolean {

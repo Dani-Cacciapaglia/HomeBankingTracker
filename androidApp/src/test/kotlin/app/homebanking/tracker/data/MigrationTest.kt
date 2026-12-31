@@ -21,24 +21,50 @@ import org.robolectric.annotation.Config
 class MigrationTest {
 
     @Test
-    fun versionOneKeepsItsExpenses() = runBlocking {
+    fun versionOneKeepsItsExpenses() = keepsExpensesAndRules(version = 1)
+
+    @Test
+    fun versionTwoKeepsItsExpenses() = keepsExpensesAndRules(version = 2)
+
+    private fun keepsExpensesAndRules(version: Int) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
-        createFromSchema(context.getDatabasePath("old.db"), version = 1) {
+        val name = "old$version.db"
+        createFromSchema(context.getDatabasePath(name), version) {
             execSQL(
                 """
                 INSERT INTO expenses (id, source, notificationKey, occurredAtMillis, amountCents, currency, category, status)
-                VALUES ('a', 'WALLET', 'k', 5, 1250, 'EUR', 'OTHER', 'CONFIRMED')
+                VALUES ('a', 'WALLET', 'k', 5, 1250, 'EUR', 'RESTAURANTS', 'CONFIRMED')
                 """,
             )
+            execSQL("INSERT INTO category_rules (merchantKey, category) VALUES ('da gino', 'RESTAURANTS')")
+            // Con il dettaglio nuovo: "enel" passa a Bollette, ma solo dove era già in Casa.
+            listOf("b" to "HOME", "c" to "OTHER").forEach { (id, category) ->
+                execSQL(
+                    """
+                    INSERT INTO expenses
+                        (id, source, notificationKey, occurredAtMillis, amountCents, currency, merchantKey, category, status)
+                    VALUES ('$id', 'WALLET', 'k', 5, 100, 'EUR', 'enel energia', '$category', 'CONFIRMED')
+                    """,
+                )
+            }
         }
 
         // Aprendo il database, Room lo aggiorna e controlla che la struttura finale sia quella attesa.
-        val database = TrackerDatabase.open(context, "old.db")
-        val expense = database.dao().observeExpenses(0, 10).first().single()
+        val database = TrackerDatabase.open(context, name)
+        val dao = database.dao()
+        val expenses = dao.observeExpenses(0, 10).first().associateBy { it.id }
+        val expense = expenses.getValue("a")
+        val categories = dao.categories().associateBy { it.id }
+        val rule = dao.rules().single()
         database.close()
 
         assertEquals(1250L, expense.amountCents)
         assertFalse(expense.edited)
+        // La vecchia categoria ora è una sottocategoria di "Tempo libero", con lo stesso id.
+        assertEquals("LEISURE", categories.getValue(expense.categoryId).parentId)
+        assertEquals("RESTAURANTS", rule.categoryId)
+        assertEquals("HOME_BILLS", expenses.getValue("b").categoryId)
+        assertEquals("OTHER", expenses.getValue("c").categoryId)
     }
 
     /** Ricrea un database vecchio dallo schema salvato nel repository. */

@@ -11,5 +11,5 @@ object Anonymizer {
 
     fun mask(text: String): String = text
         .replace(iban, "IBAN")
-        .replace(longNumber) { it.value.replace(Regex("""\d"""), "0") }
+        .replace(longNumber) { it.value.map { c -> if (c.isDigit()) '0' else c }.joinToString("") }
 }

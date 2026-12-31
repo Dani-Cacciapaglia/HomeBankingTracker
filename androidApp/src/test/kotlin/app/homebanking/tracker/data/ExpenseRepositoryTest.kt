@@ -1,13 +1,10 @@
 package app.homebanking.tracker.data
 
 import android.app.Application
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import app.homebanking.tracker.core.Category
 import app.homebanking.tracker.core.RawNotification
 import app.homebanking.tracker.core.SkipReason
 import app.homebanking.tracker.core.Source
-import app.homebanking.tracker.ui.summarize
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -22,13 +19,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class ExpenseRepositoryTest {
-    private val database = Room.inMemoryDatabaseBuilder(
-        ApplicationProvider.getApplicationContext(),
-        TrackerDatabase::class.java,
-    )
-        // Solo nei test, che leggono il database direttamente dal thread principale.
-        .allowMainThreadQueries()
-        .build()
+    private val database = TrackerDatabase.open(ApplicationProvider.getApplicationContext(), name = null)
     private val repository = ExpenseRepository(database)
 
     @After
@@ -44,7 +35,7 @@ class ExpenseRepositoryTest {
 
     private suspend fun expenses() = repository.observeExpenses(0, Long.MAX_VALUE).first()
 
-    private suspend fun totalCents() = summarize(expenses()).totals.sumOf { it.cents }
+    private suspend fun totalCents() = expenses().filter { it.status == ExpenseStatus.CONFIRMED }.sumOf { it.amountCents }
 
     @Test
     fun walletAndBankBecomeOneExpense() = runBlocking {
@@ -53,7 +44,7 @@ class ExpenseRepositoryTest {
 
         val expense = expenses().single()
         assertEquals("Esselunga", expense.merchant)
-        assertEquals(Category.GROCERIES, expense.category)
+        assertEquals("GROCERIES_FOOD", expense.categoryId)
         assertEquals(1842L, totalCents())
     }
 
@@ -91,10 +82,29 @@ class ExpenseRepositoryTest {
     @Test
     fun categoryChoiceIsRemembered() = runBlocking {
         wallet("Da Gino", "10,00", 0)
-        repository.save(expenses().single().toDraft().copy(category = Category.RESTAURANTS))
+        repository.save(expenses().single().toDraft().copy(categoryId = "RESTAURANTS"))
         wallet("Da Gino", "12,00", 60)
 
-        assertTrue(expenses().all { it.category == Category.RESTAURANTS })
+        assertTrue(expenses().all { it.categoryId == "RESTAURANTS" })
+    }
+
+    @Test
+    fun categoryCanStayOnASingleExpense() = runBlocking {
+        wallet("Da Gino", "10,00", 0)
+        wallet("Da Gino", "12,00", 60)
+        val gift = expenses().first { it.amountCents == 1200L }
+        repository.save(gift.toDraft().copy(categoryId = "SHOPPING", applyToMerchant = false))
+        wallet("Da Gino", "14,00", 120)
+
+        assertEquals(listOf(gift.id), expenses().filter { it.categoryId == "SHOPPING" }.map { it.id })
+    }
+
+    @Test
+    fun doubtsAreCountedInEveryMonth() = runBlocking {
+        assertEquals(Doubts(), repository.observeDoubts().first())
+        wallet("Mario Rossi", "10,00", 0)
+        bank("SUMUP MARIO", "10,00", 1)
+        assertEquals(Doubts(1, 60_000L), repository.observeDoubts().first())
     }
 
     @Test
@@ -142,15 +152,15 @@ class ExpenseRepositoryTest {
     }
 
     private fun ExpenseEntity.toDraft() =
-        ExpenseDraft(id, null, amountCents, merchant, category, occurredAtMillis)
+        ExpenseDraft(id, null, amountCents, merchant, categoryId, occurredAtMillis)
 
     @Test
     fun manualExpenseIsCategorised() = runBlocking {
-        repository.save(ExpenseDraft(amountCents = 500, merchant = " Farmacia Rossi ", category = null, occurredAtMillis = 0))
+        repository.save(ExpenseDraft(amountCents = 500, merchant = " Farmacia Rossi ", categoryId = null, occurredAtMillis = 0))
 
         val expense = expenses().single()
         assertEquals("Farmacia Rossi", expense.merchant)
-        assertEquals(Category.HEALTH, expense.category)
+        assertEquals("HEALTH_PHARMACY", expense.categoryId)
         assertEquals(Source.MANUAL, expense.source)
     }
 
@@ -187,5 +197,40 @@ class ExpenseRepositoryTest {
         assertEquals(0, repository.observeSkipped().first().size)
         val expense = expenses().single()
         assertEquals(transaction.id, repository.notificationsOf(expense.id).single().id)
+    }
+
+    @Test
+    fun customCategoryIsUsedAndDeletedWithoutLosingExpenses() = runBlocking {
+        val id = repository.saveCategory(null, " Cane ", "HOME", color = 0)
+        wallet("Zoo Shop", "30,00", 0)
+        repository.save(expenses().single().toDraft().copy(categoryId = id))
+        wallet("Zoo Shop", "12,00", 60)
+        assertTrue(expenses().all { it.categoryId == id })
+
+        repository.deleteCategory(id)
+        wallet("Zoo Shop", "5,00", 120)
+        assertTrue(expenses().all { it.categoryId == "HOME" })
+        assertEquals(4700L, totalCents())
+    }
+
+    @Test
+    fun deletingAnAreaAlsoRemovesItsChildren() = runBlocking {
+        wallet("Esselunga", "10,00", 0)
+        repository.deleteCategory("GROCERIES")
+        wallet("Esselunga", "11,00", 60)
+
+        assertTrue(expenses().all { it.categoryId == "OTHER" })
+        assertTrue(repository.observeCategories().first().none { it.id.startsWith("GROCERIES") })
+    }
+
+    @Test
+    fun unclassifiedCannotBeDeletedAndLevelsStayTwo() = runBlocking {
+        repository.deleteCategory("OTHER")
+        repository.saveCategory("HOME", "Casa mia", parentId = "LEISURE", color = 0)
+
+        val categories = repository.observeCategories().first().associateBy { it.id }
+        assertTrue("OTHER" in categories)
+        assertEquals(null, categories.getValue("HOME").parentId)
+        assertEquals("Casa mia", categories.getValue("HOME").name)
     }
 }
